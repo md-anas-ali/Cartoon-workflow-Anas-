@@ -16,7 +16,7 @@ def ask(client, parts):
     content = [{"type": "text", "text": p} if isinstance(p, str) else p for p in parts]
     sees = any(p["type"] == "image_url" for p in content)
     order = os.environ.get("VISION_MODELS" if sees else "LLM_MODELS", "")
-    for model in [m for m in order.split(",") if m] + ["auto", "auto"]:   # next best first
+    for model in [m for m in order.split(",") if m] + ["auto", "auto"]:   # best first, then next best
         try:
             r = client.chat.completions.create(model=model, max_tokens=60000,
                 messages=[{"role": "user", "content": content}])

@@ -19,12 +19,12 @@ SMALL = re.compile(r"lite|(?<![a-z])mini(?!max)|nano|tiny|small|instant|guard|co
 
 
 def next_best_first(rows, limit=8):
-    """2nd strongest model first, the crowded flagship last. No keyless, disabled or small models."""
+    """Best model first, then the next best in order. No keyless, disabled or small models."""
     usable = [r for r in rows if r.get("enabled") and r.get("keyCount", 0) > 0 and r.get("canonicalId")
               and not SMALL.search(r["canonicalId"].lower())]
     usable.sort(key=lambda r: (r.get("penalty", 0), r.get("intelligenceRank", 999), -r.get("keyCount", 0)))
     ids = list(dict.fromkeys(r["canonicalId"] for r in usable))[:limit]
-    return ids[1:] + ids[:1]
+    return ids
 
 DEFAULT_GATEWAY = "http://127.0.0.1:3001/v1"
 
