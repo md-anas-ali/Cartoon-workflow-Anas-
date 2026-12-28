@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Make the clips of output/story.json on a Colab GPU, logged in the same way as MicroFlow (stdlib only).
+
+Secrets: COLAB_CLIENT_ID, COLAB_CLIENT_SECRET, COLAB_REFRESH_TOKEN. Optional: COLAB_ACCELERATOR (e.g. T4).
+`python colab_run.py --cleanup` deletes this run's runtime.
+"""
+import base64, json, os, pathlib, shutil, signal, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+
+HOST = "https://colaboratory.googleapis.com"
+RUNTIME = f"runtimes/cartoon-{os.environ.get('GITHUB_RUN_ID', 'local')}-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
+FILES = ["colab_render.py", "video_api.py", "voice.py", "output/story.json"]
+PASS_ENV = ["VIDEO_STYLE", "LANGUAGE", "VOICE", "CLIPS", "SEED", "STEPS"]
+MAX_SECONDS = 4 * 3600
+_token = {"value": "", "until": 0.0}
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def send(method, url, headers, data=None, timeout=60):
+    """(body bytes, response headers). HTTP errors carry the server's message."""
+    req = urllib.request.Request(url, data=data, method=method, headers={"User-Agent": "cartoon-workflow", **headers})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read(), r.headers
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{method} {url.split('?')[0]} -> HTTP {e.code}: {e.read()[:500].decode(errors='replace')}") from None
+
+
+def token():
+    """Short-lived access token from the refresh token."""
+    if time.time() > _token["until"]:
+        names = ["COLAB_CLIENT_ID", "COLAB_CLIENT_SECRET", "COLAB_REFRESH_TOKEN"]
+        missing = [n for n in names if not os.environ.get(n, "").strip()]
+        if missing:
+            raise SystemExit("Add these repository secrets first: " + ", ".join(missing))
+        form = {n[6:].lower(): os.environ[n].strip() for n in names}
+        form["grant_type"] = "refresh_token"
+        raw, _ = send("POST", "https://oauth2.googleapis.com/token",
+                      {"Content-Type": "application/x-www-form-urlencoded"}, urllib.parse.urlencode(form).encode())
+        reply = json.loads(raw)
+        _token.update(value=reply["access_token"], until=time.time() + int(reply.get("expires_in", 3600)) - 120)
+        print(f"::add-mask::{_token['value']}", flush=True)
+    return _token["value"]
+
+
+def api(method, path, body=None):
+    headers = {"Authorization": f"Bearer {token()}", "Content-Type": "application/json"}
+    raw, _ = send(method, f"{HOST}/v1beta/{path}", headers, json.dumps(body).encode() if body else None)
+    return json.loads(raw or b"{}")
+
+
+def messages(raw):
+    """Every JSON message of a plain or event-stream reply."""
+    text = raw.decode("utf-8", "replace")
+    data = [line[5:].strip() for line in text.splitlines() if line.startswith("data:")]
+    return [json.loads(d) for d in (data or [text]) if d.startswith("{")]
+
+
+def mcp(method, params, session, timeout=660):
+    headers = {"Authorization": f"Bearer {token()}", "Content-Type": "application/json",
+               "Accept": "application/json, text/event-stream", **session}
+    msg_id = str(uuid.uuid4())
+    body = {"jsonrpc": "2.0", "id": msg_id, "method": method, "params": params}
+    raw, reply_headers = send("POST", f"{HOST}/mcp", headers, json.dumps(body).encode(), timeout)
+    if reply_headers.get("mcp-session-id"):
+        session["Mcp-Session-Id"] = reply_headers["mcp-session-id"]
+    for msg in messages(raw):              # progress notifications come first: take the answer to our id
+        if msg.get("id") == msg_id:
+            if "error" in msg:
+                raise RuntimeError(json.dumps(msg["error"])[:600])
+            return msg.get("result") or {}
+    raise RuntimeError("UNAVAILABLE: the stream ended without an answer")
+
+
+def execute(code):
+    """Run code on the runtime and wait for it. A cut connection re-attaches to the same execution."""
+    session = {}
+    mcp("initialize", {"protocolVersion": "2025-03-26", "capabilities": {},
+                       "clientInfo": {"name": "cartoon-workflow", "version": "1"}}, session)
+    args = {"session": f"{RUNTIME}/sessions/render", "executionId": str(uuid.uuid4()), "code": code}
+    end, failures = time.monotonic() + MAX_SECONDS, 0
+    while time.monotonic() < end:
+        try:
+            result = mcp("tools/call", {"name": "execute_code", "arguments": args}, session)
+            if result.get("isError"):
+                raise RuntimeError(json.dumps(result)[:600])
+        except (RuntimeError, OSError) as e:
+            waiting = "DEADLINE_EXCEEDED" in str(e) or isinstance(e, TimeoutError)
+            failures = 0 if waiting else failures + 1
+            if not waiting and (failures >= 6 or not any(s in str(e) for s in ("UNAVAILABLE", "RESOURCE_EXHAUSTED", "reset", "timed out"))):
+                raise
+            log("still running on Colab ..." if waiting else f"retrying: {str(e)[:200]}")
+            time.sleep(15 * max(failures, 1))
+            continue
+        out = result.get("structuredContent")
+        if out is None:
+            out = json.loads(result["content"][0]["text"])
+        log(out.get("stdout", "")[-6000:])
+        if out.get("executionError"):
+            err = out["executionError"]
+            log(out.get("stderr", "")[-3000:])
+            raise RuntimeError(f"Colab code failed: {err.get('name')}: {err.get('value')}")
+        return
+    raise RuntimeError("Colab did not finish in time")
+
+
+def create_runtime():
+    specs = [s["key"] for s in api("GET", "runtimespecs").get("runtimeSpecs", [])
+             if s.get("eligible") and s.get("key", {}).get("accelerator") not in (None, "", "NONE")
+             and s["key"].get("variant") != "VARIANT_TPU"]
+    if not specs:
+        raise RuntimeError("This Google account has no eligible Colab GPU right now")
+    want = (os.environ.get("COLAB_ACCELERATOR") or "T4").strip().upper()
+    spec = min(specs, key=lambda s: s["accelerator"].upper() != want)     # wanted GPU first, else any
+    log(f"creating {RUNTIME} ({spec['accelerator']})")
+    op = api("POST", f"runtimes?runtimeId={RUNTIME.split('/')[1]}", {"runtimeSpec": spec})
+    end = time.time() + 600
+    while op.get("name", "").startswith("operations/") and not op.get("done"):
+        if time.time() > end:
+            raise RuntimeError("Colab did not assign a GPU in 10 minutes")
+        time.sleep(5)
+        op = api("GET", op["name"])
+    if op.get("error"):
+        raise RuntimeError(f"runtime was not created: {op['error']}")
+
+
+def delete_runtime():
+    try:
+        api("DELETE", RUNTIME)
+        log(f"deleted {RUNTIME}")
+    except Exception as e:
+        log(f"could not delete {RUNTIME} (fine if it is already gone): {str(e)[:200]}")
+
+
+def proxy():
+    info = api("GET", RUNTIME)["connectionInfo"]           # the token lives about an hour: ask each time
+    return info["url"].rstrip("/"), {"X-Colab-Runtime-Proxy-Token": info["token"]}
+
+
+def upload(path):
+    url, headers = proxy()
+    body = {"type": "file", "format": "base64", "content": base64.b64encode(pathlib.Path(path).read_bytes()).decode()}
+    send("PUT", f"{url}/api/contents/content/cartoon/{pathlib.Path(path).name}",
+         {**headers, "Content-Type": "application/json"}, json.dumps(body).encode(), 120)
+
+
+def download(remote, local):
+    url, headers = proxy()
+    req = urllib.request.Request(f"{url}/files/{remote}", headers=headers)
+    with urllib.request.urlopen(req, timeout=300) as r, open(local, "wb") as f:
+        shutil.copyfileobj(r, f)
+
+
+def main():
+    if "--cleanup" in sys.argv:
+        return delete_runtime()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))     # a cancelled run still releases the GPU
+    token()                                                    # a bad login stops here
+    try:
+        create_runtime()
+        execute("import os; os.makedirs('/content/cartoon', exist_ok=True)")
+        for path in FILES:
+            upload(path)
+        env = {n: os.environ[n] for n in PASS_ENV if os.environ.get(n)}
+        log("rendering on Colab (the first step downloads more than 20 GB of model files)")
+        execute(f"""import os, subprocess, sys
+env = {{**os.environ, **{env!r}}}
+with open('/content/render.log', 'w') as f:
+    code = subprocess.run([sys.executable, '-u', 'colab_render.py'], cwd='/content/cartoon', env=env,
+                          stdout=f, stderr=subprocess.STDOUT).returncode
+print(open('/content/render.log', errors='replace').read()[-6000:])
+assert code == 0, 'colab_render.py failed, see the log above'""")
+        download("content/cartoon/final.mp4", "output/final.mp4")
+        log("saved output/final.mp4")
+    finally:
+        delete_runtime()
+
+
+if __name__ == "__main__":
+    main()

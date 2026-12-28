@@ -3,10 +3,11 @@ name: Video Production
 on:
   workflow_dispatch:
     inputs:
-      story_only:
-        description: Only write the story (Colab makes the video)
-        type: boolean
-        default: true
+      mode:
+        description: "colab = video on Colab GPU, api = video with API keys, story = story only"
+        type: choice
+        options: [colab, api, story]
+        default: colab
 
 permissions:
   contents: write
@@ -14,7 +15,7 @@ permissions:
 jobs:
   video:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -43,9 +44,30 @@ jobs:
           VIDEO_STYLE: ${{ vars.VIDEO_STYLE }}
           CLIPS: ${{ vars.CLIPS }}
           VOICE: ${{ vars.VOICE }}
-          STORY_ONLY: ${{ inputs.story_only && '1' || '' }}
+          STORY_ONLY: ${{ inputs.mode != 'api' && '1' || '' }}
           LANGUAGE: ${{ vars.LANGUAGE }}
         run: python production.py
+      - name: Make the video on Colab GPU
+        if: inputs.mode == 'colab'
+        env:
+          COLAB_CLIENT_ID: ${{ secrets.COLAB_CLIENT_ID }}
+          COLAB_CLIENT_SECRET: ${{ secrets.COLAB_CLIENT_SECRET }}
+          COLAB_REFRESH_TOKEN: ${{ secrets.COLAB_REFRESH_TOKEN }}
+          COLAB_ACCELERATOR: ${{ vars.COLAB_ACCELERATOR }}
+          VIDEO_STYLE: ${{ vars.VIDEO_STYLE }}
+          CLIPS: ${{ vars.CLIPS }}
+          VOICE: ${{ vars.VOICE }}
+          LANGUAGE: ${{ vars.LANGUAGE }}
+          SEED: ${{ vars.SEED }}
+          STEPS: ${{ vars.STEPS }}
+        run: python colab_run.py
+      - name: Release the Colab GPU
+        if: cancelled() && inputs.mode == 'colab'
+        env:
+          COLAB_CLIENT_ID: ${{ secrets.COLAB_CLIENT_ID }}
+          COLAB_CLIENT_SECRET: ${{ secrets.COLAB_CLIENT_SECRET }}
+          COLAB_REFRESH_TOKEN: ${{ secrets.COLAB_REFRESH_TOKEN }}
+        run: python colab_run.py --cleanup
       - uses: actions/upload-artifact@v4
         if: always()
         with:
