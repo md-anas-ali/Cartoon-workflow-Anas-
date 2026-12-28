@@ -2,6 +2,7 @@
 import datetime, json, os, pathlib, re, subprocess
 from openai import OpenAI
 from video_api import STYLES, Keys, OutOfKeys, style_name, vertical
+from voice import add_voice
 
 CLIPS = int(os.environ.get("CLIPS") or 4)          # most clips per video, about 5-6 seconds each
 GOOD = 9
@@ -33,18 +34,19 @@ def write_story(client, style):
     old = HISTORY.read_text(encoding="utf-8")[-3000:] if HISTORY.exists() else ""
     best, best_score, notes = None, -1.0, ""
     for _ in range(3):
-        story = ask(client, f"""Invent a NEW silent comedy about an ordinary person's everyday trouble in Bangladesh
+        story = ask(client, f"""Invent a NEW comedy, with a narrator, about an ordinary person's everyday trouble in Bangladesh
 (for example mosquitoes, the bathroom queue, a naughty friend). Different from these earlier stories:
 {old}
 {notes}
 It is told in exactly {CLIPS} scene(s) of 5 seconds each. {"The one scene is a complete quick joke: the trouble, then a surprise punchline." if CLIPS == 1 else "Hook in scene 1, trouble grows, surprise punchline in the last scene."}
 A video model sees each scene alone, so each scene has ONE simple physical action and at most two characters.
 Reply with JSON only: {{"summary": "one sentence", "characters": "exact look and clothes of each character",
-"setting": "the place", "scenes": ["English video prompt", ...]}}""")
-        if not story or len(story.get("scenes") or []) < CLIPS or not story.get("summary"):
+"setting": "the place", "scenes": ["English video prompt", ...],
+"lines": ["one funny spoken line in everyday Bangladeshi Bangla for each scene, at most 9 words", ...]}}""")
+        if not story or len(story.get("scenes") or []) < CLIPS or len(story.get("lines") or []) < CLIPS or not story.get("summary"):
             continue
-        review = ask(client, "You are a strict comedy editor. Rate this silent cartoon story out of 10 "
-                     "(clear without words, funny, new, easy to animate). Reply with JSON only: "
+        review = ask(client, "You are a strict comedy editor. Rate this narrated cartoon story out of 10 "
+                     "(funny Bangla lines, clear action, funny, new, easy to animate). Reply with JSON only: "
                      f'{{"score": 0-10, "fix": "what to improve"}}\n{json.dumps(story)}')
         score = number(review, 0)
         print("story score", score, story["summary"], flush=True)
@@ -77,7 +79,8 @@ def main():
         except (OutOfKeys, RuntimeError, OSError) as e:
             print(f"clip {n} failed: {e}", flush=True)
         else:
-            vertical(raw, OUT / f"clip{n}.mp4")
+            vertical(raw, OUT / f"silent{n}.mp4")
+            add_voice(OUT / f"silent{n}.mp4", str(story["lines"][n - 1]), OUT / f"clip{n}.mp4")
             done.append(n)
         if not keys.keys:
             break
