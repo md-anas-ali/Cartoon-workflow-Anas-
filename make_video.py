@@ -32,9 +32,32 @@ SOUND: no speech. A matching effect for every action (scream, door creak, snicke
 RULES = f"""Return ONE complete HTML file in a ```html block. No external files or network.
 One canvas of {W}x{H}. It MUST define:
  window.renderFrame(t)  - draws the whole frame at time t seconds (0..{SEC}); deterministic, no requestAnimationFrame, timers or Math.random.
- window.renderAudio()   - async; builds cartoon sound effects and music with OfflineAudioContext ({SEC}s), returns a base64 WAV string.
+ window.renderAudio()   - async; builds cartoon sound effects and music with OfflineAudioContext ({SEC}s) and returns the AudioBuffer from startRendering().
+                          Do NOT make a WAV or base64 yourself.
 First line inside <body>: an HTML comment  <!-- STORY: one sentence -->
 {MASTER}"""
+
+# Our own WAV encoder: model-written ones kept crashing or returning broken base64.
+TO_WAV = """async () => {
+    const buf = await window.renderAudio();
+    if (!buf || !buf.getChannelData) throw new Error('renderAudio() must return the AudioBuffer from startRendering()');
+    const ch = buf.numberOfChannels, n = buf.length, rate = buf.sampleRate, size = n * ch * 2;
+    const v = new DataView(new ArrayBuffer(44 + size));
+    const text = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+    text(0, 'RIFF'); v.setUint32(4, 36 + size, true); text(8, 'WAVEfmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * ch * 2, true);
+    v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, size, true);
+    const data = [...Array(ch).keys()].map(c => buf.getChannelData(c));
+    for (let i = 0, at = 44; i < n; i++)
+        for (let c = 0; c < ch; c++, at += 2)
+            v.setInt16(at, Math.max(-1, Math.min(1, data[c][i] || 0)) * 32767, true);
+    return await new Promise(done => {
+        const r = new FileReader();
+        r.onload = () => done(r.result.split(',')[1]);
+        r.readAsDataURL(new Blob([v.buffer]));
+    });
+}"""
 
 def ask(client, parts):
     content = [{"type": "text", "text": p} if isinstance(p, str) else p for p in parts]
@@ -79,7 +102,7 @@ def render(html, name):
             url = page.evaluate("t => { window.renderFrame(t); return document.querySelector('canvas').toDataURL('image/png') }", i / FPS)
             (frames / f"{i:04d}.png").write_bytes(base64.b64decode(url.split(",")[1]))
         wav = OUT / f"{name}.wav"
-        wav.write_bytes(base64.b64decode(page.evaluate("window.renderAudio()")))
+        wav.write_bytes(base64.b64decode(page.evaluate(TO_WAV)))
         browser.close()
     video = OUT / f"{name}.mp4"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS),
