@@ -60,13 +60,23 @@ Reply with JSON only: {{"summary": "one sentence", "characters": "exact look and
     return best
 
 
+def remember(story):
+    with HISTORY.open("a", encoding="utf-8") as f:
+        f.write(f"{datetime.date.today()}: {story['summary']}\n")
+
+
 def main():
     style = style_name()
     OUT.mkdir(exist_ok=True)
     client = OpenAI(base_url="http://127.0.0.1:3001/v1", api_key=os.environ["FREELLMAPI_KEY"], timeout=300)
-    keys = Keys()
+    only = os.environ.get("STORY_ONLY") == "1"          # Colab makes the clips: no video key needed
+    keys = None if only else Keys()
     story = write_story(client, style)
     (OUT / "story.json").write_text(json.dumps(story, indent=2, ensure_ascii=False), encoding="utf-8")
+    if only:
+        remember(story)
+        print("story.json ready for Colab", flush=True)
+        return
     base = f"{STYLES[style]}. Characters: {story.get('characters', '')}. Place: {story.get('setting', '')}."
     done = []
     scenes = story["scenes"][:CLIPS]
@@ -90,8 +100,7 @@ def main():
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-i", str(OUT / "list.txt"),
                     "-c", "copy", str(OUT / "final.mp4")], check=True)
     print(f"final.mp4 made from {len(done)} of {len(scenes)} clips", flush=True)
-    with HISTORY.open("a", encoding="utf-8") as f:
-        f.write(f"{datetime.date.today()}: {story['summary']}\n")
+    remember(story)
 
 
 if __name__ == "__main__":
