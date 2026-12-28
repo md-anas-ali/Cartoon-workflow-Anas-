@@ -15,9 +15,13 @@ First line inside <body>: an HTML comment  <!-- STORY: one sentence -->"""
 
 def ask(client, parts):
     content = [{"type": "text", "text": p} if isinstance(p, str) else p for p in parts]
-    for _ in range(3):
-        r = client.chat.completions.create(model=MODEL, max_tokens=60000,
-            messages=[{"role": "user", "content": content}])
+    for model in (MODEL, "auto", "auto"):   # "auto" = any provider you added
+        try:
+            r = client.chat.completions.create(model=model, max_tokens=60000,
+                messages=[{"role": "user", "content": content}])
+        except Exception as e:
+            print(f"{model} failed: {str(e)[:300]}")
+            continue
         m = re.search(r"```html\s*(.*?)```", r.choices[0].message.content or "", re.S)
         if m:
             print("answered by", r.model)

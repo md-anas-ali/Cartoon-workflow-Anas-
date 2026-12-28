@@ -20,10 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Start FreeLLMAPI with the Gemini key
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - name: Start FreeLLMAPI (no secrets here)
         run: bash start_freellmapi.sh
+      - name: Add every provider key found in secrets
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+        run: python add_keys.py
       - name: Install tools
         run: |
           pip install openai playwright
