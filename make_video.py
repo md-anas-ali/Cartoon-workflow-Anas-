@@ -6,11 +6,35 @@ W, H, FPS, SEC = 720, 1280, 24, 13
 OUT = pathlib.Path("output"); OUT.mkdir(exist_ok=True)
 HISTORY = pathlib.Path("stories.txt")
 
+MASTER = """ART STYLE (follow exactly, in every shot):
+- Flat warm cream background (#F7F1E1) with soft shading. A room or street is only a few thin lines and 1-3 simple props.
+- Black hand-drawn ink lines with varying width and a slight deterministic wobble. Draw with curves (bezier), not plain circles and rectangles.
+- Characters: large lumpy head (never a perfect circle), huge bulging pale-yellow eyes with small pupils, heavy eyelids and brows, big nose, very wide rubbery mouth with teeth and tongue, thin neck, noodle limbs with elbows and knees, black mitten hands, big oval feet. Pale greyish-cream skin, muted colours.
+- Two characters who look clearly different from each other, plus one prop that drives the joke.
+- Full body in wide shots is at least 40% of the frame height. In close-ups the face fills at least 70% of the width.
+- NO text, captions, titles, speech bubbles or letters anywhere. The acting tells the story.
+
+SHOT PLAN (13 seconds, hard cuts between shots):
+ 0.0-0.6   extreme close-up: screaming face, eyes squeezed, shake lines
+ 0.6-1.6   a troublemaker peeks in with an evil toothy grin
+ 1.6-3.5   wide shot: troublemaker bursts in and annoys the hero, who flails
+ 3.5-7.5   close-up calm moment: hero enjoys something, a slow smug smile grows (keep blinking, breathing, small eye moves)
+ 7.5-9.0   sudden disaster: shocked face close-up, things splash or fly
+ 9.0-10.0  wide shot: hero turns slowly, plotting revenge
+ 10.0-10.6 extreme close-up of the ruined prop
+ 10.6-11.5 troublemaker realises the danger
+ 11.5-13.0 side-view chase: both run with cycling legs, speed lines, hero almost catches the other on the last frame
+
+MOTION: nothing is ever frozen. Use anticipation, squash and stretch, overshoot, and camera punch-ins and shakes.
+
+SOUND: no speech. A matching effect for every action (scream, door creak, snicker, soft calm tune, big splat, record scratch, fast footsteps, chase music). Loud and dense, no long silence, exactly 13 seconds."""
+
 RULES = f"""Return ONE complete HTML file in a ```html block. No external files or network.
 One canvas of {W}x{H}. It MUST define:
  window.renderFrame(t)  - draws the whole frame at time t seconds (0..{SEC}); deterministic, no requestAnimationFrame, timers or Math.random.
  window.renderAudio()   - async; builds cartoon sound effects and music with OfflineAudioContext ({SEC}s), returns a base64 WAV string.
-First line inside <body>: an HTML comment  <!-- STORY: one sentence -->"""
+First line inside <body>: an HTML comment  <!-- STORY: one sentence -->
+{MASTER}"""
 
 def ask(client, parts):
     content = [{"type": "text", "text": p} if isinstance(p, str) else p for p in parts]
@@ -33,7 +57,8 @@ def frame_images(name, count=16):
     """Evenly spaced frames, so the model can see the video."""
     files = sorted((OUT / f"{name}_frames").glob("*.png"))
     parts = []
-    for f in files[::len(files) // count][:count]:
+    for i in range(count):                       # includes the first and the last frame
+        f = files[round(i * (len(files) - 1) / (count - 1))]
         data = base64.b64encode(f.read_bytes()).decode()
         parts.append(f"Frame at {int(f.stem) / FPS:.1f}s:")
         parts.append({"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}})
@@ -59,7 +84,8 @@ def render(html, name):
     video = OUT / f"{name}.mp4"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS),
         "-i", str(frames / "%04d.png"), "-i", str(wav), "-c:v", "libx264",
-        "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(video)], check=True)
+        "-pix_fmt", "yuv420p", "-af", "loudnorm=I=-15:TP=-1.5,apad",   # loud, and never shorter than the video
+        "-ar", "48000", "-c:a", "aac", "-shortest", str(video)], check=True)
     return video
 
 def render_with_repair(client, html, name):
@@ -79,8 +105,7 @@ def main():
 
     print("Pass 1: new story and video")
     html = ask(client, [f"""Invent a NEW funny cartoon story from daily life in Bangladesh.
-Structure: screaming face close-up, calm moment, sudden disaster, chase.
-Thick hand-drawn lines, huge expressive eyes and mouth, squash and stretch.
+The place, characters, prop and joke must be new each time. Follow the ART STYLE and SHOT PLAN below.
 Must differ from these earlier stories:\n{old[-3000:]}\n{RULES}"""])
     html, _ = render_with_repair(client, html, "draft")
 
@@ -88,7 +113,7 @@ Must differ from these earlier stories:\n{old[-3000:]}\n{RULES}"""])
     html2 = ask(client, [
         *frame_images("draft"),
         f"""You are a strict director. These are frames from your video, in time order. Check story clarity,
-opening hook, comedy, faces, limbs, motion, timing, camera, background, colour,
+opening hook, comedy, every ART STYLE rule and every SHOT PLAN time range (never remove the scream opening or the chase), faces, limbs, motion, timing, camera, background, colour,
 sound effects in the code, ending, and anything cut off. Fix every weakness, keep what works,
 and return the full improved code.\n{RULES}\n\nCURRENT CODE:\n{html}"""])
     try:
