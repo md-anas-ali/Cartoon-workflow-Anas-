@@ -119,7 +119,11 @@ class Keys:
 
 
 def vertical(src, dst):
-    """720x1280, 30 fps, no sound, so that clips can be joined."""
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-an", "-vf",
-                    "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30",
+    """720x1280, 30 fps, no sound, so that clips can be joined. The whole picture is kept: a wide clip
+    sits in the middle, over a blurred and enlarged copy of itself."""
+    graph = ("split[a][b];"
+             "[a]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=20:2[bg];"
+             "[b]scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];"
+             "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-an", "-filter_complex", graph,
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", str(dst)], check=True)
