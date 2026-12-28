@@ -124,6 +124,8 @@ def vertical(src, dst):
     graph = ("split[a][b];"
              "[a]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=20:2[bg];"
              "[b]scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];"
-             "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30")
+             "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30,"
+             "drawtext=font=DejaVu Sans:text='copyright by Anas Ali':fontsize=38:fontcolor=white:"
+             "borderw=3:bordercolor=black@0.6:x=(w-text_w)/2:y=h-220")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-an", "-filter_complex", graph,
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", str(dst)], check=True)
