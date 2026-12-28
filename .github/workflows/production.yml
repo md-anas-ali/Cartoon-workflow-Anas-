@@ -1,0 +1,52 @@
+name: Video Production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Start FreeLLMAPI (no secrets here)
+        run: bash start_freellmapi.sh
+      - name: Add every provider key found in secrets
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+        run: python add_keys.py
+      - name: Install tools
+        run: |
+          pip install openai
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Make video
+        env:
+          NOVAI_API_KEYS: ${{ secrets.NOVAI_API_KEYS }}
+          NOVAI_API_KEY: ${{ secrets.NOVAI_API_KEY }}
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+          VIDEO_STYLE: ${{ vars.VIDEO_STYLE }}
+          CLIPS: ${{ vars.CLIPS }}
+          RETRIES: ${{ vars.RETRIES }}
+        run: python production.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: video-${{ github.run_number }}
+          path: |
+            output/*.mp4
+            output/story.json
+      - name: Save story history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stories.txt
+          git diff --cached --quiet || (git commit -m "Add story" && git push)

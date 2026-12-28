@@ -13,14 +13,16 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Make one test clip
         env:
+          NOVAI_API_KEYS: ${{ secrets.NOVAI_API_KEYS }}
           NOVAI_API_KEY: ${{ secrets.NOVAI_API_KEY }}
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
           VIDEO_STYLE: ${{ inputs.style || vars.VIDEO_STYLE }}
         run: python3 video_test.py
       - uses: actions/upload-artifact@v4

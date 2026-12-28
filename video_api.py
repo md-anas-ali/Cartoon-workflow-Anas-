@@ -1,0 +1,123 @@
+"""Free CogVideoX-Flash clips with many API keys: when one is used up, the next one takes over."""
+import json, os, pathlib, re, subprocess, time, urllib.error, urllib.request
+
+MODEL = "cogvideox-flash"
+NOVAI = os.environ.get("NOVAI_BASE_URL", "https://aiapi-pro.com/v1")
+ZHIPU = os.environ.get("ZHIPU_BASE_URL", "https://open.bigmodel.cn/api/paas/v4")
+
+# Short hand-written summaries of the A1..A10 styles listed in github.com/doorlessai/stickman-video-director
+STYLES = {
+    "A1": "black and white 2D stick figure animation, solid black lines, white background, one bold red prop",
+    "A2": "clean modern pop 2D cartoon, round white-headed stick figure with a red beanie and yellow t-shirt, bright white 3D room",
+    "A3": "textured hand-drawn prehistoric cartoon, cave people with expressive faces, campfire, muted earthy colors",
+    "A4": "cozy 2D storytelling cartoon, round white-headed stick figure, soft sunny street, warm pastel colors",
+    "A5": "flat historical cartoon, bold outlines, expressive faces, colorful period set",
+    "A6": "amber noir 2D animation, black round-headed stick figure in a red hoodie, strong perspective, orange rim light",
+    "A7": "1930s rubber hose animation, noodle limbs, white gloves, faded ink and watercolor background",
+    "A8": "hand-painted anime film scenery, blue sky and big clouds, thin stick figure with a round head and cap",
+    "A9": "voxel block sandbox world, cube-headed stick figure, warm evening light",
+    "A10": "paper craft stop motion, round paper-headed figure, handmade cardboard set, soft window light",
+}
+
+
+class OutOfKeys(Exception):
+    pass
+
+
+class KeyUnusable(Exception):
+    pass
+
+
+def style_name():
+    style = (os.environ.get("VIDEO_STYLE") or "A1").strip().upper()
+    if style not in STYLES:
+        raise SystemExit(f"VIDEO_STYLE must be one of {', '.join(STYLES)}, not {style!r}")
+    return style
+
+
+def load_keys():
+    """NOVAI_API_KEYS / NOVAI_API_KEY first, then ZHIPU_API_KEYS / ZHIPU_API_KEY. One key per line or comma."""
+    keys = []
+    for provider in ("novai", "zhipu"):
+        raw = ",".join(os.environ.get(f"{provider.upper()}_API_{n}", "") for n in ("KEYS", "KEY"))
+        keys += [(provider, k) for k in dict.fromkeys(filter(None, re.split(r"[\s,;]+", raw)))]
+    return keys
+
+
+def call(method, url, key, body=None):
+    req = urllib.request.Request(url, data=json.dumps(body).encode() if body else None, method=method,
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                                          "User-Agent": "cartoon-workflow"})
+    for attempt in range(1, 4):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            detail = e.read()[:300].decode(errors="replace")
+            if e.code in (401, 402, 403) or (e.code == 429 and attempt == 3):
+                raise KeyUnusable(f"{e.code} {detail}")
+            if e.code != 429 and e.code < 500:
+                raise RuntimeError(f"{method} failed: {e.code} {detail}")
+            error = f"{e.code} {detail}"
+        except (urllib.error.URLError, TimeoutError) as e:
+            error = str(e)
+        if method == "POST" and not error.startswith("429"):     # the job may exist already: do not spend quota twice
+            raise RuntimeError(f"POST failed: {error}")
+        if attempt == 3:
+            raise RuntimeError(f"{method} failed: {error}")
+        print(f"retrying after: {error}", flush=True)
+        time.sleep(float(os.environ.get("RETRY_SECONDS", "65")))
+
+
+class Keys:
+    def __init__(self):
+        self.keys = load_keys()
+        if not self.keys:
+            raise SystemExit("Add the NOVAI_API_KEYS (or NOVAI_API_KEY) secret first")
+        print(f"{len(self.keys)} video key(s) loaded", flush=True)
+
+    def make_clip(self, prompt, path):
+        """Make one clip, moving to the next key when a key is rejected or out of quota."""
+        while self.keys:
+            provider, key = self.keys[0]
+            try:
+                return self._clip(provider, key, prompt, pathlib.Path(path))
+            except KeyUnusable as e:
+                self.keys.pop(0)
+                print(f"a {provider} key is not usable now ({e}); {len(self.keys)} left", flush=True)
+        raise OutOfKeys("every video key is used up or rejected")
+
+    def _clip(self, provider, key, prompt, path):
+        if provider == "zhipu":
+            start = f"{ZHIPU}/videos/generations"
+            body = {"model": MODEL, "prompt": prompt, "size": "720x1280", "with_audio": False}
+        else:
+            start = f"{NOVAI}/video/generations"
+            body = {"model": MODEL, "prompt": prompt, "duration": 5, "ratio": "9:16"}
+        job = call("POST", start, key, body)
+        job_id = job.get("id")
+        if not job_id:
+            raise RuntimeError(f"no job id: {job}")
+        poll = f"{ZHIPU}/async-result/{job_id}" if provider == "zhipu" else f"{NOVAI}/video/generations/{job_id}?model={MODEL}"
+        deadline = time.time() + 900
+        while True:
+            status = str(job.get("task_status") or job.get("status") or "").upper()
+            print(provider, "status", status, flush=True)
+            if status in ("SUCCESS", "SUCCEEDED", "COMPLETED"):
+                break
+            if status not in ("PROCESSING", "QUEUED", "PENDING", "RUNNING", "IN_PROGRESS") or time.time() > deadline:
+                raise RuntimeError(f"video job did not finish: {job}")
+            time.sleep(float(os.environ.get("POLL_SECONDS", "30")))
+            job = call("GET", poll, key)
+        url = (job.get("video_result") or [{}])[0].get("url") or job.get("video_url") or job.get("url") or ""
+        if not url.startswith(os.environ.get("URL_PREFIX", "https://")):
+            raise RuntimeError(f"no video URL: {job}")
+        urllib.request.urlretrieve(url, path)          # no key is sent to the file host
+        return path
+
+
+def vertical(src, dst):
+    """720x1280, 30 fps, no sound, so that clips can be joined."""
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-an", "-vf",
+                    "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(dst)], check=True)
