@@ -17,14 +17,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Start FreeLLMAPI with the Gemini key
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: bash start_freellmapi.sh
       - name: Install tools
         run: |
-          pip install google-genai playwright
+          pip install openai playwright
           playwright install --with-deps chromium
           sudo apt-get install -y ffmpeg fonts-noto-core
       - name: Make video (2 passes)
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python make_video.py
       - name: Upload videos
         if: always()

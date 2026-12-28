@@ -1,9 +1,8 @@
-import base64, datetime, pathlib, re, subprocess, sys
-from google import genai
-from google.genai import types
+import base64, datetime, os, pathlib, re, subprocess, sys
+from openai import OpenAI
 from playwright.sync_api import sync_playwright
 
-MODEL = "gemini-3.5-flash"
+MODEL = os.environ.get("MODEL", "gemini-3.5-flash")
 W, H, FPS, SEC = 720, 1280, 24, 13
 OUT = pathlib.Path("output"); OUT.mkdir(exist_ok=True)
 HISTORY = pathlib.Path("stories.txt")
@@ -15,13 +14,25 @@ One canvas of {W}x{H}. It MUST define:
 First line inside <body>: an HTML comment  <!-- STORY: one sentence -->"""
 
 def ask(client, parts):
+    content = [{"type": "text", "text": p} if isinstance(p, str) else p for p in parts]
     for _ in range(3):
-        r = client.models.generate_content(model=MODEL, contents=parts,
-            config=types.GenerateContentConfig(max_output_tokens=65000))
-        m = re.search(r"```html\s*(.*?)```", r.text or "", re.S)
+        r = client.chat.completions.create(model=MODEL, max_tokens=60000,
+            messages=[{"role": "user", "content": content}])
+        m = re.search(r"```html\s*(.*?)```", r.choices[0].message.content or "", re.S)
         if m:
+            print("answered by", r.model)
             return m.group(1)
-    sys.exit("Gemini returned no HTML")
+    sys.exit("The model returned no complete HTML")
+
+def frame_images(name, count=16):
+    """Evenly spaced frames, so the model can see the video."""
+    files = sorted((OUT / f"{name}_frames").glob("*.png"))
+    parts = []
+    for f in files[::len(files) // count][:count]:
+        data = base64.b64encode(f.read_bytes()).decode()
+        parts.append(f"Frame at {int(f.stem) / FPS:.1f}s:")
+        parts.append({"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}})
+    return parts
 
 def render(html, name):
     frames = OUT / f"{name}_frames"; frames.mkdir(exist_ok=True)
@@ -57,7 +68,8 @@ def render_with_repair(client, html, name):
             html = ask(client, [f"This code failed with: {str(e)[:1500]}\nFix it.\n{RULES}\n\n{html}"])
 
 def main():
-    client = genai.Client()
+    client = OpenAI(base_url="http://127.0.0.1:3001/v1",
+                    api_key=os.environ["FREELLMAPI_KEY"], timeout=600)
     old = HISTORY.read_text(encoding="utf-8") if HISTORY.exists() else ""
 
     print("Pass 1: new story and video")
@@ -65,14 +77,14 @@ def main():
 Structure: screaming face close-up, calm moment, sudden disaster, chase.
 Thick hand-drawn lines, huge expressive eyes and mouth, squash and stretch.
 Must differ from these earlier stories:\n{old[-3000:]}\n{RULES}"""])
-    html, v1 = render_with_repair(client, html, "draft")
+    html, _ = render_with_repair(client, html, "draft")
 
     print("Pass 2: review and fix")
     html2 = ask(client, [
-        types.Part.from_bytes(data=v1.read_bytes(), mime_type="video/mp4"),
-        f"""You are a strict director. Watch and listen to this video. Check story clarity,
+        *frame_images("draft"),
+        f"""You are a strict director. These are frames from your video, in time order. Check story clarity,
 opening hook, comedy, faces, limbs, motion, timing, camera, background, colour,
-sound sync, ending, and anything cut off. Fix every weakness, keep what works,
+sound effects in the code, ending, and anything cut off. Fix every weakness, keep what works,
 and return the full improved code.\n{RULES}\n\nCURRENT CODE:\n{html}"""])
     try:
         html2, _ = render_with_repair(client, html2, "final")
