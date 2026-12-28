@@ -2,7 +2,6 @@ import base64, datetime, os, pathlib, re, subprocess, sys
 from openai import OpenAI
 from playwright.sync_api import sync_playwright
 
-MODEL = os.environ.get("MODEL", "gemini-3.5-flash")
 W, H, FPS, SEC = 720, 1280, 24, 13
 OUT = pathlib.Path("output"); OUT.mkdir(exist_ok=True)
 HISTORY = pathlib.Path("stories.txt")
@@ -15,7 +14,9 @@ First line inside <body>: an HTML comment  <!-- STORY: one sentence -->"""
 
 def ask(client, parts):
     content = [{"type": "text", "text": p} if isinstance(p, str) else p for p in parts]
-    for model in (MODEL, "auto", "auto"):   # "auto" = any provider you added
+    sees = any(p["type"] == "image_url" for p in content)
+    order = os.environ.get("VISION_MODELS" if sees else "LLM_MODELS", "")
+    for model in [m for m in order.split(",") if m] + ["auto", "auto"]:   # next best first
         try:
             r = client.chat.completions.create(model=model, max_tokens=60000,
                 messages=[{"role": "user", "content": content}])

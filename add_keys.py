@@ -13,6 +13,19 @@ import sys
 import urllib.request
 import urllib.error
 
+from keycheck import BASES, key_ok
+
+SMALL = re.compile(r"lite|(?<![a-z])mini(?!max)|nano|tiny|small|instant|guard|compound")
+
+
+def next_best_first(rows, limit=8):
+    """2nd strongest model first, the crowded flagship last. No keyless, disabled or small models."""
+    usable = [r for r in rows if r.get("enabled") and r.get("keyCount", 0) > 0 and r.get("canonicalId")
+              and not SMALL.search(r["canonicalId"].lower())]
+    usable.sort(key=lambda r: (r.get("penalty", 0), r.get("intelligenceRank", 999), -r.get("keyCount", 0)))
+    ids = list(dict.fromkeys(r["canonicalId"] for r in usable))[:limit]
+    return ids[1:] + ids[:1]
+
 DEFAULT_GATEWAY = "http://127.0.0.1:3001/v1"
 
 
@@ -124,9 +137,18 @@ def main():
     platforms = {p["platform"] for p in resp.get("providers", [])}
     print(f"FreeLLMAPI সমর্থন করে {len(platforms)} টি provider")
 
-    added = 0
-    for platform, key in collect_keys(platforms):
-        status, resp = call("POST", "/api/keys", {"platform": platform, "key": key}, token)
+    added, seen = 0, {}
+    check = {"google": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", "cerebras": "CEREBRAS_API_KEY",
+             "mistral": "MISTRAL_API_KEY", "openrouter": "OPENROUTER_API_KEY"}
+    for platform, key in dict.fromkeys(collect_keys(platforms)):
+        seen[platform] = number = seen.get(platform, 0) + 1
+        name = check.get(platform)
+        if name and not key_ok(name, BASES[name], key):
+            print(f"⚠️  {platform}-{number}: wrong key, not used")
+            continue
+        # a label per key, otherwise a second key replaces the first
+        status, resp = call("POST", "/api/keys", {"platform": platform, "key": key,
+                                                  "label": f"{platform}-{number}"}, token)
         if status in (200, 201):
             added += 1
             print(f"✅ {platform} key added")
@@ -143,11 +165,19 @@ def main():
         print(f"❌ unified key পাওয়া যায়নি: {status} {resp}")
         sys.exit(1)
 
+    status, rows = call("GET", "/api/fallback", token=token)
+    models = next_best_first(rows) if status == 200 and isinstance(rows, list) else []
+    seeing = {r.get("canonicalId") for r in rows if r.get("supportsVision")} if models else set()
+    vision = [m for m in models if m in seeing]
+    print("model order:", " -> ".join(models) or "auto")
+
     gh_env = os.environ.get("GITHUB_ENV")
     if gh_env:
         print(f"::add-mask::{unified}")
         with open(gh_env, "a") as f:
             f.write(f"FREELLMAPI_KEY={unified}\n")
+            f.write(f"LLM_MODELS={','.join(models)}\n")
+            f.write(f"VISION_MODELS={','.join(vision)}\n")
     print("✅ FreeLLMAPI ready")
 
 
