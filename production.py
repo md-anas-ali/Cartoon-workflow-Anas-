@@ -3,7 +3,7 @@ import base64, datetime, json, os, pathlib, re, subprocess
 from openai import OpenAI
 from video_api import STYLES, Keys, OutOfKeys, style_name, vertical
 
-CLIPS = int(os.environ.get("CLIPS") or 5)          # most clips per video, about 5-6 seconds each
+CLIPS = int(os.environ.get("CLIPS") or 4)          # most clips per video, about 5-6 seconds each
 RETRIES = int(os.environ.get("RETRIES") or 0)      # extra video calls for low ratings, for the whole video
 GOOD = 9
 OUT = pathlib.Path("output"); HISTORY = pathlib.Path("stories.txt")

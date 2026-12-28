@@ -100,6 +100,7 @@ class Keys:
             raise RuntimeError(f"no job id: {job}")
         poll = f"{ZHIPU}/async-result/{job_id}" if provider == "zhipu" else f"{NOVAI}/video/generations/{job_id}?model={MODEL}"
         deadline = time.time() + 900
+        wait = float(os.environ.get("FIRST_WAIT_SECONDS", "120"))     # ask rarely: each ask may count as a call
         while True:
             status = str(job.get("task_status") or job.get("status") or "").upper()
             print(provider, "status", status, flush=True)
@@ -107,7 +108,8 @@ class Keys:
                 break
             if status not in ("PROCESSING", "QUEUED", "PENDING", "RUNNING", "IN_PROGRESS") or time.time() > deadline:
                 raise RuntimeError(f"video job did not finish: {job}")
-            time.sleep(float(os.environ.get("POLL_SECONDS", "30")))
+            time.sleep(wait)
+            wait = float(os.environ.get("POLL_SECONDS", "60"))
             job = call("GET", poll, key)
         url = (job.get("video_result") or [{}])[0].get("url") or job.get("video_url") or job.get("url") or ""
         if not url.startswith(os.environ.get("URL_PREFIX", "https://")):
