@@ -1,22 +1,20 @@
-"""Story agent -> story rating -> one clip per scene -> clip rating -> one joined vertical video."""
-import base64, datetime, json, os, pathlib, re, subprocess
+"""Story agent -> story rating -> one clip per scene -> one joined vertical video."""
+import datetime, json, os, pathlib, re, subprocess
 from openai import OpenAI
 from video_api import STYLES, Keys, OutOfKeys, style_name, vertical
 
 CLIPS = int(os.environ.get("CLIPS") or 4)          # most clips per video, about 5-6 seconds each
-RETRIES = int(os.environ.get("RETRIES") or 0)      # extra video calls for low ratings, for the whole video
 GOOD = 9
 OUT = pathlib.Path("output"); HISTORY = pathlib.Path("stories.txt")
 
 
-def ask(client, text, images=()):
+def ask(client, text):
     """JSON answer from the best free model, then the next best."""
-    content = [{"type": "text", "text": text}] + [{"type": "image_url", "image_url": {"url": u}} for u in images]
-    order = os.environ.get("VISION_MODELS" if images else "LLM_MODELS", "")
+    order = os.environ.get("LLM_MODELS", "")
     for model in [m for m in order.split(",") if m][:4] + ["auto"]:
         try:
             r = client.chat.completions.create(model=model, max_tokens=4000,
-                                               messages=[{"role": "user", "content": content}])
+                                               messages=[{"role": "user", "content": text}])
             reply = r.choices[0].message.content or ""
             return json.loads(re.search(r"\{.*\}", reply, re.S).group(0))
         except Exception as e:
@@ -60,21 +58,6 @@ Reply with JSON only: {{"summary": "one sentence", "characters": "exact look and
     return best
 
 
-def rate_clip(client, clip, scene):
-    frames = []
-    for i, at in enumerate((0.3, 1.8, 3.3, 4.6)):
-        f = OUT / f"frame{i}.jpg"
-        f.unlink(missing_ok=True)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(at), "-i", str(clip), "-frames:v", "1",
-                        "-vf", "scale=360:-2", str(f)], check=True)
-        if f.exists():
-            frames.append("data:image/jpeg;base64," + base64.b64encode(f.read_bytes()).decode())
-    data = ask(client, "These are frames of one cartoon clip, in order. Rate it out of 10 for matching the scene, "
-               "clean bodies and faces, clear action and comedy. Reply with JSON only: "
-               f'{{"score": 0-10, "fix": "what to change in the prompt"}}\nScene: {scene}', frames) if frames else None
-    return number(data), (data or {}).get("fix", "")
-
-
 def main():
     style = style_name()
     OUT.mkdir(exist_ok=True)
@@ -83,32 +66,18 @@ def main():
     story = write_story(client, style)
     (OUT / "story.json").write_text(json.dumps(story, indent=2, ensure_ascii=False), encoding="utf-8")
     base = f"{STYLES[style]}. Characters: {story.get('characters', '')}. Place: {story.get('setting', '')}."
-    done, retries = [], RETRIES
+    done = []
     scenes = story["scenes"][:CLIPS]
     # Hook first, punchline second, then the middle: if calls run out, the joke still has both ends.
     order = list(dict.fromkeys([1, len(scenes), *range(2, len(scenes))]))
     for n in order:
-        scene = scenes[n - 1]
-        best, best_score, fix = None, -1.0, ""
-        while True:
-            raw = OUT / f"raw{n}_{retries}.mp4"
-            try:
-                keys.make_clip(f"{base} Action: {scene} {fix} Characters stay in the center. No text.", raw)
-            except OutOfKeys as e:
-                print(f"clip {n}: {e}", flush=True)
-                break
-            except (RuntimeError, OSError) as e:
-                print(f"clip {n} failed: {e}", flush=True)
-                break
-            score, advice = rate_clip(client, raw, scene)
-            print(f"clip {n} score {score}", flush=True)
-            if (score if score is not None else 0) > best_score:
-                best, best_score = raw, score or 0
-            if score is None or score >= GOOD or retries <= 0:
-                break
-            retries, fix = retries - 1, advice
-        if best:
-            vertical(best, OUT / f"clip{n}.mp4")
+        raw = OUT / f"raw{n}.mp4"
+        try:
+            keys.make_clip(f"{base} Action: {scenes[n - 1]} Characters stay in the center. No text.", raw)
+        except (OutOfKeys, RuntimeError, OSError) as e:
+            print(f"clip {n} failed: {e}", flush=True)
+        else:
+            vertical(raw, OUT / f"clip{n}.mp4")
             done.append(n)
         if not keys.keys:
             break

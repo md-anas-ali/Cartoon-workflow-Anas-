@@ -54,7 +54,7 @@ def call(method, url, key, body=None):
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
             detail = e.read()[:300].decode(errors="replace")
-            if e.code in (401, 402, 403) or (e.code == 429 and attempt == 3):
+            if e.code in (401, 402, 403) or (e.code == 429 and (attempt == 3 or "daily limit" in detail)):
                 raise KeyUnusable(f"{e.code} {detail}")
             if e.code != 429 and e.code < 500:
                 raise RuntimeError(f"{method} failed: {e.code} {detail}")

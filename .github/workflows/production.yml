@@ -35,7 +35,6 @@ jobs:
           ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
           VIDEO_STYLE: ${{ vars.VIDEO_STYLE }}
           CLIPS: ${{ vars.CLIPS }}
-          RETRIES: ${{ vars.RETRIES }}
         run: python production.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -49,4 +48,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add stories.txt
-          git diff --cached --quiet || (git commit -m "Add story" && git push)
+          git diff --cached --quiet || (git commit -m "Add story" && git pull --rebase && git push)
