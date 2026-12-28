@@ -2,7 +2,7 @@
 import datetime, json, os, pathlib, re, subprocess
 from openai import OpenAI
 from video_api import STYLES, Keys, OutOfKeys, style_name, vertical
-from voice import add_voice
+from voice import SPOKEN, add_voice
 
 CLIPS = int(os.environ.get("CLIPS") or 4)          # most clips per video, about 5-6 seconds each
 GOOD = 9
@@ -42,11 +42,11 @@ It is told in exactly {CLIPS} scene(s) of 5 seconds each. {"The one scene is a c
 A video model sees each scene alone, so each scene has ONE simple physical action and at most two characters.
 Reply with JSON only: {{"summary": "one sentence", "characters": "exact look and clothes of each character",
 "setting": "the place", "scenes": ["English video prompt", ...],
-"lines": ["one funny spoken line in everyday Bangladeshi Bangla for each scene, at most 9 words", ...]}}""")
+"lines": ["one funny spoken line in {SPOKEN} for each scene, at most 9 words", ...]}}""")
         if not story or len(story.get("scenes") or []) < CLIPS or len(story.get("lines") or []) < CLIPS or not story.get("summary"):
             continue
         review = ask(client, "You are a strict comedy editor. Rate this narrated cartoon story out of 10 "
-                     "(funny Bangla lines, clear action, funny, new, easy to animate). Reply with JSON only: "
+                     "(funny lines, clear action, funny, new, easy to animate). Reply with JSON only: "
                      f'{{"score": 0-10, "fix": "what to improve"}}\n{json.dumps(story)}')
         score = number(review, 0)
         print("story score", score, story["summary"], flush=True)

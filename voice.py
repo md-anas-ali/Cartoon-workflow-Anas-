@@ -1,7 +1,16 @@
-"""Bangla voice for one clip: free Microsoft neural voice (edge-tts, no key), fitted to the clip length."""
+"""Bangla or English voice for one clip: free Microsoft neural voice (edge-tts, no key), fitted to the clip length."""
 import os, pathlib, subprocess, sys
 
-VOICE = os.environ.get("VOICE") or "bn-BD-PradeepNeural"      # or bn-BD-NabanitaNeural
+# LANGUAGE -> (what the story writer is asked for, default voice)
+LANGUAGES = {"bn": ("everyday Bangladeshi Bangla", "bn-BD-PradeepNeural"),
+             "en": ("simple everyday English", "en-US-GuyNeural")}
+LANGUAGE = (os.environ.get("LANGUAGE") or "bn").strip().lower()
+if LANGUAGE not in LANGUAGES:
+    raise SystemExit(f"LANGUAGE must be bn or en, not {LANGUAGE!r}")
+SPOKEN, DEFAULT_VOICE = LANGUAGES[LANGUAGE]
+VOICE = os.environ.get("VOICE") or ""
+if not VOICE.startswith(LANGUAGE + "-"):      # a voice of the other language cannot read this text
+    VOICE = DEFAULT_VOICE
 
 
 def seconds(path):
