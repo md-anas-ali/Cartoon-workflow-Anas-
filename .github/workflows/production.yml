@@ -30,6 +30,8 @@ jobs:
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
       - name: Make video
         env:
+          AGNES_API_KEYS: ${{ secrets.AGNES_API_KEYS }}
+          AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
           NOVAI_API_KEYS: ${{ secrets.NOVAI_API_KEYS }}
           NOVAI_API_KEY: ${{ secrets.NOVAI_API_KEY }}
           ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}

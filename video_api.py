@@ -1,7 +1,8 @@
-"""Free CogVideoX-Flash clips with many API keys: when one is used up, the next one takes over."""
+"""Free clips (Agnes first, then CogVideoX-Flash) with many API keys: when one is used up, the next one takes over."""
 import json, os, pathlib, re, subprocess, time, urllib.error, urllib.request
 
 MODEL = "cogvideox-flash"
+AGNES = os.environ.get("AGNES_BASE_URL", "https://apihub.agnes-ai.com")
 NOVAI = os.environ.get("NOVAI_BASE_URL", "https://aiapi-pro.com/v1")
 ZHIPU = os.environ.get("ZHIPU_BASE_URL", "https://open.bigmodel.cn/api/paas/v4")
 
@@ -36,9 +37,9 @@ def style_name():
 
 
 def load_keys():
-    """NOVAI_API_KEYS / NOVAI_API_KEY first, then ZHIPU_API_KEYS / ZHIPU_API_KEY. One key per line or comma."""
+    """AGNES_API_KEY(S) first, then NOVAI_API_KEYS / NOVAI_API_KEY, then ZHIPU_API_KEYS / ZHIPU_API_KEY. One key per line or comma."""
     keys = []
-    for provider in ("novai", "zhipu"):
+    for provider in ("agnes", "novai", "zhipu"):
         raw = ",".join(os.environ.get(f"{provider.upper()}_API_{n}", "") for n in ("KEYS", "KEY"))
         keys += [(provider, k) for k in dict.fromkeys(filter(None, re.split(r"[\s,;]+", raw)))]
     return keys
@@ -73,7 +74,7 @@ class Keys:
     def __init__(self):
         self.keys = load_keys()
         if not self.keys:
-            raise SystemExit("Add the NOVAI_API_KEYS (or NOVAI_API_KEY) secret first")
+            raise SystemExit("Add the AGNES_API_KEY or NOVAI_API_KEYS secret first")
         print(f"{len(self.keys)} video key(s) loaded", flush=True)
 
     def make_clip(self, prompt, path):
@@ -85,20 +86,31 @@ class Keys:
             except KeyUnusable as e:
                 self.keys.pop(0)
                 print(f"a {provider} key is not usable now ({e}); {len(self.keys)} left", flush=True)
+            except RuntimeError as e:
+                if provider != "agnes" or len(self.keys) == 1:
+                    raise
+                self.keys.pop(0)                  # any Agnes trouble: go on with the backup
+                print(f"agnes failed ({e}); using the next key", flush=True)
         raise OutOfKeys("every video key is used up or rejected")
 
     def _clip(self, provider, key, prompt, path):
-        if provider == "zhipu":
+        if provider == "agnes":                      # portrait, 121 frames at 24 fps = 5 seconds
+            start = f"{AGNES}/v1/videos"
+            body = {"model": "agnes-video-v2.0", "prompt": prompt, "width": 768, "height": 1152,
+                    "num_frames": 121, "frame_rate": 24}
+        elif provider == "zhipu":
             start = f"{ZHIPU}/videos/generations"
             body = {"model": MODEL, "prompt": prompt, "size": "720x1280", "with_audio": False}
         else:
             start = f"{NOVAI}/video/generations"
             body = {"model": MODEL, "prompt": prompt, "duration": 5, "ratio": "9:16"}
         job = call("POST", start, key, body)
-        job_id = job.get("id")
+        job_id = job.get("video_id") or job.get("id")
         if not job_id:
             raise RuntimeError(f"no job id: {job}")
         poll = f"{ZHIPU}/async-result/{job_id}" if provider == "zhipu" else f"{NOVAI}/video/generations/{job_id}?model={MODEL}"
+        if provider == "agnes":
+            poll = f"{AGNES}/agnesapi?video_id={job_id}"
         deadline = time.time() + 900
         wait = float(os.environ.get("FIRST_WAIT_SECONDS", "120"))     # ask rarely: each ask may count as a call
         while True:
@@ -111,7 +123,7 @@ class Keys:
             time.sleep(wait)
             wait = float(os.environ.get("POLL_SECONDS", "60"))
             job = call("GET", poll, key)
-        url = (job.get("video_result") or [{}])[0].get("url") or job.get("video_url") or job.get("url") or ""
+        url = (job.get("video_result") or [{}])[0].get("url") or job.get("video_url") or job.get("url") or job.get("remixed_from_video_id") or ""
         if not url.startswith(os.environ.get("URL_PREFIX", "https://")):
             raise RuntimeError(f"no video URL: {job}")
         urllib.request.urlretrieve(url, path)          # no key is sent to the file host
