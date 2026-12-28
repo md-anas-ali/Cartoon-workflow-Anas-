@@ -16,6 +16,12 @@ from voice import add_voice
 
 assert torch.cuda.is_available(), "no GPU on this runtime"
 MODEL_ID = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers"
+try:                                        # the saved copy in the GitHub Release first
+    from model_cache import restore
+    restore("/content/wan")
+    MODEL_ID = "/content/wan"
+except Exception as e:
+    print(f"release copy not used ({e}), downloading from Hugging Face", flush=True)
 NEGATIVE = "blurry, low quality, distorted, deformed hands, extra limbs, text, subtitles, watermark, static image"
 SEED = int(os.environ.get("SEED") or 42)
 STEPS = int(os.environ.get("STEPS") or 30)

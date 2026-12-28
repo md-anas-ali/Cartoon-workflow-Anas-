@@ -8,8 +8,9 @@ import base64, json, os, pathlib, shutil, signal, sys, time, urllib.error, urlli
 
 HOST = "https://colaboratory.googleapis.com"
 RUNTIME = f"runtimes/cartoon-{os.environ.get('GITHUB_RUN_ID', 'local')}-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
-FILES = ["colab_render.py", "video_api.py", "voice.py", "output/story.json"]
-PASS_ENV = ["VIDEO_STYLE", "LANGUAGE", "VOICE", "CLIPS", "SEED", "STEPS"]
+FILES = ["colab_render.py", "video_api.py", "voice.py", "model_cache.py", "release_sync.py",
+         "output/story.json"]
+PASS_ENV = ["VIDEO_STYLE", "LANGUAGE", "VOICE", "CLIPS", "SEED", "STEPS", "GITHUB_REPOSITORY"]
 MAX_SECONDS = 4 * 3600
 _token = {"value": "", "until": 0.0}
 
