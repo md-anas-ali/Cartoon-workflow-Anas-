@@ -1,0 +1,44 @@
+name: Cartoon Video
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"   # daily 9:00 AM Bangladesh time
+
+permissions:
+  contents: write
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools
+        run: |
+          pip install google-genai playwright
+          playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Make video (2 passes)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python make_video.py
+      - name: Upload videos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cartoon-${{ github.run_number }}
+          path: |
+            output/*.mp4
+            output/final.html
+      - name: Save story history
+        run: |
+          if [ -f stories.txt ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add stories.txt
+            git diff --cached --quiet || (git commit -m "Add story" && git push)
+          fi

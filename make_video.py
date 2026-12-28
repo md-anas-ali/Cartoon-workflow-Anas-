@@ -1,0 +1,89 @@
+import base64, datetime, pathlib, re, subprocess, sys
+from google import genai
+from google.genai import types
+from playwright.sync_api import sync_playwright
+
+MODEL = "gemini-3.5-flash"
+W, H, FPS, SEC = 720, 1280, 24, 13
+OUT = pathlib.Path("output"); OUT.mkdir(exist_ok=True)
+HISTORY = pathlib.Path("stories.txt")
+
+RULES = f"""Return ONE complete HTML file in a ```html block. No external files or network.
+One canvas of {W}x{H}. It MUST define:
+ window.renderFrame(t)  - draws the whole frame at time t seconds (0..{SEC}); deterministic, no requestAnimationFrame, timers or Math.random.
+ window.renderAudio()   - async; builds cartoon sound effects and music with OfflineAudioContext ({SEC}s), returns a base64 WAV string.
+First line inside <body>: an HTML comment  <!-- STORY: one sentence -->"""
+
+def ask(client, parts):
+    for _ in range(3):
+        r = client.models.generate_content(model=MODEL, contents=parts,
+            config=types.GenerateContentConfig(max_output_tokens=65000))
+        m = re.search(r"```html\s*(.*?)```", r.text or "", re.S)
+        if m:
+            return m.group(1)
+    sys.exit("Gemini returned no HTML")
+
+def render(html, name):
+    frames = OUT / f"{name}_frames"; frames.mkdir(exist_ok=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": W, "height": H})
+        page.route("**/*", lambda route: route.abort())
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.set_content(html)
+        if errors:
+            raise RuntimeError(errors[0])
+        for i in range(FPS * SEC):
+            url = page.evaluate("t => { window.renderFrame(t); return document.querySelector('canvas').toDataURL('image/png') }", i / FPS)
+            (frames / f"{i:04d}.png").write_bytes(base64.b64decode(url.split(",")[1]))
+        wav = OUT / f"{name}.wav"
+        wav.write_bytes(base64.b64decode(page.evaluate("window.renderAudio()")))
+        browser.close()
+    video = OUT / f"{name}.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS),
+        "-i", str(frames / "%04d.png"), "-i", str(wav), "-c:v", "libx264",
+        "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(video)], check=True)
+    return video
+
+def render_with_repair(client, html, name):
+    for attempt in range(3):
+        try:
+            return html, render(html, name)
+        except Exception as e:
+            print(f"{name} attempt {attempt + 1} failed: {e}")
+            if attempt == 2:
+                raise
+            html = ask(client, [f"This code failed with: {str(e)[:1500]}\nFix it.\n{RULES}\n\n{html}"])
+
+def main():
+    client = genai.Client()
+    old = HISTORY.read_text(encoding="utf-8") if HISTORY.exists() else ""
+
+    print("Pass 1: new story and video")
+    html = ask(client, [f"""Invent a NEW funny cartoon story from daily life in Bangladesh.
+Structure: screaming face close-up, calm moment, sudden disaster, chase.
+Thick hand-drawn lines, huge expressive eyes and mouth, squash and stretch.
+Must differ from these earlier stories:\n{old[-3000:]}\n{RULES}"""])
+    html, v1 = render_with_repair(client, html, "draft")
+
+    print("Pass 2: review and fix")
+    html2 = ask(client, [
+        types.Part.from_bytes(data=v1.read_bytes(), mime_type="video/mp4"),
+        f"""You are a strict director. Watch and listen to this video. Check story clarity,
+opening hook, comedy, faces, limbs, motion, timing, camera, background, colour,
+sound sync, ending, and anything cut off. Fix every weakness, keep what works,
+and return the full improved code.\n{RULES}\n\nCURRENT CODE:\n{html}"""])
+    try:
+        html2, _ = render_with_repair(client, html2, "final")
+    except Exception as e:
+        sys.exit(f"Final render failed, draft is kept: {e}")
+
+    (OUT / "final.html").write_text(html2, encoding="utf-8")
+    story = re.search(r"STORY:\s*(.*?)\s*-->", html2)
+    if story:
+        with HISTORY.open("a", encoding="utf-8") as f:
+            f.write(f"{datetime.date.today()}: {story.group(1)}\n")
+
+if __name__ == "__main__":
+    main()
