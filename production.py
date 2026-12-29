@@ -1,11 +1,10 @@
-"""Story agent -> story rating -> one clip per scene -> one joined vertical video."""
+"""Story agent -> one clip per scene -> one joined vertical video."""
 import datetime, json, os, pathlib, re, subprocess
 from openai import OpenAI
 from video_api import STYLES, Keys, OutOfKeys, style_name, vertical
 from voice import SPOKEN, add_voice
 
 CLIPS = int(os.environ.get("CLIPS") or 4)          # most clips per video, about 5-6 seconds each
-GOOD = 9
 OUT = pathlib.Path("output"); HISTORY = pathlib.Path("stories.txt")
 
 
@@ -23,41 +22,21 @@ def ask(client, text):
     return None
 
 
-def number(data, default=None):
-    try:
-        return float(data["score"])
-    except (TypeError, KeyError, ValueError):
-        return default
-
-
 def write_story(client, style):
     old = HISTORY.read_text(encoding="utf-8")[-3000:] if HISTORY.exists() else ""
-    best, best_score, notes = None, -1.0, ""
     for _ in range(3):
         story = ask(client, f"""Invent a NEW comedy, with a narrator, about an ordinary person's everyday trouble in Bangladesh
 (for example mosquitoes, the bathroom queue, a naughty friend). Different from these earlier stories:
 {old}
-{notes}
 It is told in exactly {CLIPS} scene(s) of 5 seconds each. {"The one scene is a complete quick joke: the trouble, then a surprise punchline." if CLIPS == 1 else "Hook in scene 1, trouble grows, surprise punchline in the last scene."}
 A video model sees each scene alone, so each scene has ONE simple physical action and at most two characters.
 Reply with JSON only: {{"summary": "one sentence", "characters": "exact look and clothes of each character",
 "setting": "the place", "scenes": ["English video prompt", ...],
 "lines": ["one funny spoken line in {SPOKEN} for each scene, at most 9 words", ...]}}""")
-        if not story or len(story.get("scenes") or []) < CLIPS or len(story.get("lines") or []) < CLIPS or not story.get("summary"):
-            continue
-        review = ask(client, "You are a strict comedy editor. Rate this narrated cartoon story out of 10 "
-                     "(funny lines, clear action, funny, new, easy to animate). Reply with JSON only: "
-                     f'{{"score": 0-10, "fix": "what to improve"}}\n{json.dumps(story)}')
-        score = number(review, 0)
-        print("story score", score, story["summary"], flush=True)
-        if score > best_score:
-            best, best_score = story, score
-        if score >= GOOD:
-            break
-        notes = f"An editor said about your last try: {(review or {}).get('fix', '')}"
-    if not best:
-        raise SystemExit("No model returned a usable story")
-    return best
+        if story and len(story.get("scenes") or []) >= CLIPS and len(story.get("lines") or []) >= CLIPS and story.get("summary"):
+            print("story:", story["summary"], flush=True)
+            return story
+    raise SystemExit("No model returned a usable story")
 
 
 def remember(story):
