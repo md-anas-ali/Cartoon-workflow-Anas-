@@ -10,7 +10,7 @@ HOST = "https://colaboratory.googleapis.com"
 RUNTIME = f"runtimes/cartoon-{os.environ.get('GITHUB_RUN_ID', 'local')}-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
 FILES = ["colab_render.py", "video_api.py", "voice.py", "model_cache.py", "release_sync.py",
          "output/story.json"]
-PASS_ENV = ["VIDEO_STYLE", "LANGUAGE", "VOICE", "CLIPS", "SEED", "STEPS", "GITHUB_REPOSITORY"]
+PASS_ENV = ["VIDEO_STYLE", "LANGUAGE", "VOICE", "CLIPS", "SEED", "STEPS", "FAST", "GITHUB_REPOSITORY"]
 MAX_SECONDS = 4 * 3600
 _token = {"value": "", "until": 0.0}
 
@@ -122,7 +122,8 @@ if not os.path.exists('{work}/render.log'):
 done = os.path.exists('{work}/render.code') and open('{work}/render.code').read().strip()
 text = open('{work}/render.log', errors='replace').read() if os.path.exists('{work}/render.log') else ''
 print('STATUS', done or 'running')
-print(text[-6000:] if done else text[-300:])""")
+last = [x for x in text.splitlines() if x.strip()][-1:]
+print(text[-6000:] if done else '\\n'.join(last))""")
         status = out.split("STATUS ", 1)[-1].split()[0]
         if status != "running":
             if status != "0":

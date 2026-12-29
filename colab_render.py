@@ -1,7 +1,7 @@
 """Runs ON the Colab GPU: story.json -> Wan 2.1 clips -> voice -> final.mp4 (same steps as cartoon_colab.ipynb)."""
 import gc, json, os, pathlib, subprocess, sys
 
-subprocess.run([sys.executable, "-m", "pip", "-q", "install", "diffusers==0.43.0", "bitsandbytes", "accelerate",
+subprocess.run([sys.executable, "-m", "pip", "-q", "install", "diffusers==0.43.0", "bitsandbytes", "accelerate", "peft",
                 "ftfy", "imageio", "imageio-ffmpeg", "edge-tts==7.4.3"], check=True)
 subprocess.run("apt-get -qq update && apt-get -qq install -y ffmpeg fonts-dejavu-core > /dev/null", shell=True, check=True)
 
@@ -24,7 +24,7 @@ except Exception as e:
     print(f"release copy not used ({e}), downloading from Hugging Face", flush=True)
 NEGATIVE = "blurry, low quality, distorted, deformed hands, extra limbs, text, subtitles, watermark, static image"
 SEED = int(os.environ.get("SEED") or 42)
-STEPS = int(os.environ.get("STEPS") or 30)
+FAST = os.environ.get("FAST") != "0"       # speed LoRA (CausVid): few steps, no guidance
 
 story = json.loads(pathlib.Path("story.json").read_text(encoding="utf-8"))
 count = int(os.environ.get("CLIPS") or 4)
@@ -49,13 +49,24 @@ print("loading the video model", flush=True)
 vae = AutoencoderKLWan.from_pretrained(MODEL_ID, subfolder="vae", torch_dtype=torch.float32)
 pipe = WanPipeline.from_pretrained(MODEL_ID, vae=vae, text_encoder=None, torch_dtype=torch.float16)
 pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config, flow_shift=3.0)
+if FAST:
+    try:
+        pipe.load_lora_weights("Kijai/WanVideo_comfy",
+                               weight_name="Wan21_CausVid_bidirect2_T2V_1_3B_lora_rank32.safetensors")
+    except Exception as e:
+        print(f"speed LoRA not loaded ({e}), using the slow way", flush=True)
+        FAST = False
+if FAST:
+    pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config, flow_shift=8.0)
+STEPS = int(os.environ.get("STEPS") or (8 if FAST else 30))
+print(f"fast={FAST} steps={STEPS}", flush=True)
 pipe.enable_model_cpu_offload()
 pipe.vae.enable_tiling()
 
 for n, ((pos, neg), line) in enumerate(zip(embeds, lines), 1):
     print(f"clip {n} of {len(embeds)}", flush=True)
     frames = pipe(prompt_embeds=pos.to("cuda"), negative_prompt_embeds=neg.to("cuda"), height=832, width=480,
-                  num_frames=81, guidance_scale=5.0, num_inference_steps=STEPS,
+                  num_frames=81, guidance_scale=1.0 if FAST else 5.0, num_inference_steps=STEPS,
                   generator=torch.Generator("cpu").manual_seed(SEED)).frames[0]
     assert np.isfinite(frames).all(), "the video has NaN values, try another SEED"
     export_to_video(frames, f"raw{n}.mp4", fps=16)

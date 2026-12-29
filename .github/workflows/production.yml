@@ -65,6 +65,7 @@ jobs:
           LANGUAGE: ${{ vars.LANGUAGE }}
           SEED: ${{ vars.SEED }}
           STEPS: ${{ vars.STEPS }}
+          FAST: ${{ vars.FAST }}
         run: python colab_run.py
       - name: Release the Colab GPU
         if: cancelled() && inputs.mode == 'colab'
