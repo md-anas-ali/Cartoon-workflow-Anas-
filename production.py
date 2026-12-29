@@ -3,6 +3,7 @@ import datetime, json, os, pathlib, re, subprocess
 from openai import OpenAI
 from video_api import STYLES, Keys, OutOfKeys, style_name, vertical
 import style_guide
+from story_types import STORY_TYPES
 from voice import SPOKEN, add_voice
 
 CLIPS = int(os.environ.get("CLIPS") or 4)          # most clips per video, about 5-6 seconds each
@@ -28,11 +29,13 @@ def write_story(client, style):
     guide = style_guide.load(style)
     for _ in range(3):
         story = ask(client, f"""You are the script writer and director of the Stickman Video Director skill. Style: {style}.
-Invent a NEW comedy, with a narrator, about an ordinary person's everyday trouble in Bangladesh
-(for example mosquitoes, the bathroom queue, a naughty friend). Different from these earlier stories:
+Invent a NEW short story with a narrator. This style works best with: {STORY_TYPES[style]}.
+Choose the topic, mood and ending that fit that. Use a Bangladeshi person or place when it suits the story; history and
+mythology keep their own time and place. State only well-known facts and invent no numbers or quotes.
+Different from these earlier stories:
 {old}
 Work in this order, silently:
-1. Story arc: Hook, Setup, Escalation, Turn, Button (a visual punchline). No lecture at the end.
+1. Story arc: Hook, Setup, Escalation, Turn, Button (a visual ending that fits the mood). No lecture at the end.
 2. Storyboard: for each scene decide the shot size, one visible action, the reaction on the face, the camera move and what
    carries over from the scene before (same clothes, props and place).
 3. Check: each line adds to what the picture shows, and the story makes sense with the sound off.
@@ -44,11 +47,11 @@ The number of scenes and the JSON format given here always win.
 <STYLE GUIDE>
 {guide}
 </STYLE GUIDE>
-It is told in exactly {CLIPS} scene(s) of 5 seconds each. {"The one scene is a complete quick joke: the trouble, then a surprise punchline." if CLIPS == 1 else "Hook in scene 1, trouble grows, surprise punchline in the last scene."}
+It is told in exactly {CLIPS} scene(s) of 5 seconds each. {"The one scene is a complete mini story with a surprise or a meaningful ending." if CLIPS == 1 else "Hook in scene 1, the story builds, and the last scene pays it off."}
 A video model sees each scene alone, so each scene has ONE simple physical action and at most two characters.
 Reply with JSON only: {{"summary": "one sentence", "characters": "exact look and clothes of each character",
 "setting": "the place", "look": "the drawing style from the guide in English, at most 50 words", "scenes": ["English video prompt", ...],
-"lines": ["one funny spoken line in {SPOKEN} for each scene, at most 9 words", ...]}}""")
+"lines": ["one spoken line, matching the mood, in {SPOKEN} for each scene, at most 9 words", ...]}}""")
         if story and len(story.get("scenes") or []) >= CLIPS and len(story.get("lines") or []) >= CLIPS and story.get("summary"):
             print("story:", story["summary"], flush=True)
             return story

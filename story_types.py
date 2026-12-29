@@ -1,0 +1,23 @@
+"""The kind of story that suits each style (after the skill's style catalog and narrative blueprints)."""
+STORY_TYPES = {
+    "A1": "a clear, witty explanation of one habit or mental model, shown with a simple visual metaphor",
+    "A2": "a motivating story about learning, work or technology with one useful insight",
+    "A3": "a dark-comedy satire set in prehistoric times that mirrors a modern problem",
+    "A4": "a warm, relatable everyday story with a small emotional growth",
+    "A5": "a comic scene from real history or old daily life",
+    "A6": "a moody noir mystery with a clever reveal",
+    "A7": "a bouncy musical slapstick where one small trouble snowballs",
+    "A8": "a gentle, wondrous adventure or parable about patience, craft, friendship or a dream",
+    "A9": "a block-world adventure or mystery where a system or plan goes wrong",
+    "A10": "a playful story that breaks a common everyday myth",
+    "B1": "a deadpan self-roast or level-by-level quiz about a common habit",
+    "B2": "a light psychology story about focus, habits or an emotional trap",
+    "B3": "a strange tech or media mystery, like an old late-night TV report",
+    "B4": "a tense survival thriller with no gore: a danger, a wrong choice, a smart escape",
+    "B5": "a presenter's explanation of how one everyday system or business trick works",
+    "B6": "a fast internet-meme comedy about an awkward everyday moment",
+    "B7": "a retro video game quest about a real-life task",
+    "B8": "a short tale from Greek mythology with a witty twist",
+    "B9": "a whiteboard explanation of one surprising piece of science or psychology",
+    "B10": "a quiet slice-of-life reflection with a meaningful last image",
+}
