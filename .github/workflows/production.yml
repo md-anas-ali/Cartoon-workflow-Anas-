@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "colab = video on Colab GPU, api = video with API keys, story = story only"
+        description: "colab = video on Colab GPU, hf = Hugging Face GPU, api = video with API keys, story = story only"
         type: choice
-        options: [colab, api, story]
+        options: [colab, hf, api, story]
         default: colab
       style:
         description: "variable = use the VIDEO_STYLE repository variable"
@@ -67,6 +67,20 @@ jobs:
           STEPS: ${{ vars.STEPS }}
           FAST: ${{ vars.FAST }}
         run: python colab_run.py
+      - name: Make the video on Hugging Face GPU
+        if: inputs.mode == 'hf'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+          VIDEO_STYLE: ${{ inputs.style != 'variable' && inputs.style || vars.VIDEO_STYLE }}
+          CLIPS: ${{ vars.CLIPS }}
+          VOICE: ${{ vars.VOICE }}
+          LANGUAGE: ${{ vars.LANGUAGE || 'bn' }}
+          SEED: ${{ vars.SEED }}
+          STEPS: ${{ vars.STEPS }}
+        run: |
+          pip install -U gradio_client huggingface_hub
+          python hf_run.py
       - name: Release the Colab GPU
         if: cancelled() && inputs.mode == 'colab'
         env:

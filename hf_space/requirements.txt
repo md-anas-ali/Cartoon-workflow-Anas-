@@ -1,0 +1,8 @@
+diffusers==0.43.0
+transformers
+accelerate
+peft
+ftfy
+sentencepiece
+imageio
+imageio-ffmpeg
