@@ -28,6 +28,7 @@ def write_story(client, style):
         story = ask(client, f"""Invent a NEW comedy, with a narrator, about an ordinary person's everyday trouble in Bangladesh
 (for example mosquitoes, the bathroom queue, a naughty friend). Different from these earlier stories:
 {old}
+The art style is: {STYLES[style]}. Describe the characters and place so that they fit this style.
 It is told in exactly {CLIPS} scene(s) of 5 seconds each. {"The one scene is a complete quick joke: the trouble, then a surprise punchline." if CLIPS == 1 else "Hook in scene 1, trouble grows, surprise punchline in the last scene."}
 A video model sees each scene alone, so each scene has ONE simple physical action and at most two characters.
 Reply with JSON only: {{"summary": "one sentence", "characters": "exact look and clothes of each character",

@@ -8,6 +8,11 @@ on:
         type: choice
         options: [colab, api, story]
         default: colab
+      style:
+        description: "A1 stick B&W, A2 pop, A3 cave, A4 cozy, A5 history, A6 noir, A7 1930s, A8 anime, A9 voxel, A10 paper"
+        type: choice
+        options: [A1, A2, A3, A4, A5, A6, A7, A8, A9, A10]
+        default: A8
 
 permissions:
   contents: write
@@ -41,7 +46,7 @@ jobs:
           NOVAI_API_KEYS: ${{ secrets.NOVAI_API_KEYS }}
           NOVAI_API_KEY: ${{ secrets.NOVAI_API_KEY }}
           ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
-          VIDEO_STYLE: ${{ vars.VIDEO_STYLE }}
+          VIDEO_STYLE: ${{ inputs.style }}
           CLIPS: ${{ vars.CLIPS }}
           VOICE: ${{ vars.VOICE }}
           STORY_ONLY: ${{ inputs.mode != 'api' && '1' || '' }}
@@ -54,7 +59,7 @@ jobs:
           COLAB_CLIENT_SECRET: ${{ secrets.COLAB_CLIENT_SECRET }}
           COLAB_REFRESH_TOKEN: ${{ secrets.COLAB_REFRESH_TOKEN }}
           COLAB_ACCELERATOR: ${{ vars.COLAB_ACCELERATOR }}
-          VIDEO_STYLE: ${{ vars.VIDEO_STYLE }}
+          VIDEO_STYLE: ${{ inputs.style }}
           CLIPS: ${{ vars.CLIPS }}
           VOICE: ${{ vars.VOICE }}
           LANGUAGE: ${{ vars.LANGUAGE }}
