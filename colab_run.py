@@ -165,6 +165,7 @@ def main():
         for path in FILES:
             upload(path)
         env = {n: os.environ[n] for n in PASS_ENV if os.environ.get(n)}
+        env["LANGUAGE"] = os.environ.get("LANGUAGE") or "bn"     # Colab's own LANGUAGE is en_US
         log("rendering on Colab (the first step downloads more than 20 GB of model files)")
         execute(f"""import os, subprocess, sys
 env = {{**os.environ, **{env!r}}}
