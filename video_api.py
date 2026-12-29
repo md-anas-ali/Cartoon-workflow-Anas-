@@ -15,7 +15,9 @@ STYLES = {
     "A5": "flat historical cartoon, bold outlines, expressive faces, colorful period set",
     "A6": "amber noir 2D animation, black round-headed stick figure in a red hoodie, strong perspective, orange rim light",
     "A7": "1930s rubber hose animation, noodle limbs, white gloves, faded ink and watercolor background",
-    "A8": "hand-painted anime film scenery, blue sky and big clouds, thin stick figure with a round head and cap",
+    "A8": "2D hand-painted anime film background, bright blue sky with big white clouds, green hills and grass, "
+          "warm sunlight, rustic wooden buildings, every person is a stick figure with a big round cream-white head, "
+          "dot eyes, thin black line arms and legs, blue cap, blue jacket and brown boots",
     "A9": "voxel block sandbox world, cube-headed stick figure, warm evening light",
     "A10": "paper craft stop motion, round paper-headed figure, handmade cardboard set, soft window light",
 }
