@@ -20,6 +20,16 @@ STYLES = {
           "dot eyes, thin black line arms and legs, blue cap, blue jacket and brown boots",
     "A9": "voxel block sandbox world, cube-headed stick figure, warm evening light",
     "A10": "paper craft stop motion, round paper-headed figure, handmade cardboard set, soft window light",
+    "B1": "minimal hand-drawn line art, thin black stick figure with a white face, white paper with a light grid, few accent colors",
+    "B2": "colorful hand-drawn 2D cartoon, stick figure, lively marker colors",
+    "B3": "retro CRT television graphics, scanlines, glowing colors on a dark screen",
+    "B4": "dark survival thriller illustration, stick figure with white gloves, strong shadows, tense lighting",
+    "B5": "friendly avatar explainer cartoon, one presenter character beside simple illustrations on paper",
+    "B6": "bouncy internet meme cartoon, exaggerated faces and poses, flat bright colors",
+    "B7": "pixel art theater, retro video game characters and scenery",
+    "B8": "Greek mythology illustration, classical temples, dramatic golden light",
+    "B9": "whiteboard animation, black marker sketches drawn on a pure white board",
+    "B10": "quiet slice of life cartoon, warm or dark cozy scenes, soft light",
 }
 
 

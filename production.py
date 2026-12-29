@@ -2,6 +2,7 @@
 import datetime, json, os, pathlib, re, subprocess
 from openai import OpenAI
 from video_api import STYLES, Keys, OutOfKeys, style_name, vertical
+import style_guide
 from voice import SPOKEN, add_voice
 
 CLIPS = int(os.environ.get("CLIPS") or 4)          # most clips per video, about 5-6 seconds each
@@ -24,15 +25,22 @@ def ask(client, text):
 
 def write_story(client, style):
     old = HISTORY.read_text(encoding="utf-8")[-3000:] if HISTORY.exists() else ""
+    guide = style_guide.load(style)
     for _ in range(3):
         story = ask(client, f"""Invent a NEW comedy, with a narrator, about an ordinary person's everyday trouble in Bangladesh
 (for example mosquitoes, the bathroom queue, a naughty friend). Different from these earlier stories:
 {old}
 The art style is: {STYLES[style]}. Describe the characters and place so that they fit this style.
+Follow the drawing, character, acting and camera rules of the STYLE GUIDE below when you write "characters", "setting",
+"scenes" and "look". The guide was written for other tools: ignore its installing, commands, files, reference images,
+reviews, spending, narration and duration rules. The number of scenes and the JSON format given here always win.
+<STYLE GUIDE>
+{guide}
+</STYLE GUIDE>
 It is told in exactly {CLIPS} scene(s) of 5 seconds each. {"The one scene is a complete quick joke: the trouble, then a surprise punchline." if CLIPS == 1 else "Hook in scene 1, trouble grows, surprise punchline in the last scene."}
 A video model sees each scene alone, so each scene has ONE simple physical action and at most two characters.
 Reply with JSON only: {{"summary": "one sentence", "characters": "exact look and clothes of each character",
-"setting": "the place", "scenes": ["English video prompt", ...],
+"setting": "the place", "look": "the drawing style from the guide in English, at most 50 words", "scenes": ["English video prompt", ...],
 "lines": ["one funny spoken line in {SPOKEN} for each scene, at most 9 words", ...]}}""")
         if story and len(story.get("scenes") or []) >= CLIPS and len(story.get("lines") or []) >= CLIPS and story.get("summary"):
             print("story:", story["summary"], flush=True)
