@@ -72,6 +72,7 @@ for n, ((pos, neg), line) in enumerate(zip(embeds, lines), 1):
     export_to_video(frames, f"raw{n}.mp4", fps=16)
     vertical(f"raw{n}.mp4", f"silent{n}.mp4")
     add_voice(f"silent{n}.mp4", str(line), f"clip{n}.mp4")
+    pathlib.Path(f"clip{n}.done").touch()      # GitHub downloads this clip now
 
 pathlib.Path("list.txt").write_text("".join(f"file 'clip{n}.mp4'\n" for n in range(1, len(embeds) + 1)))
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-i", "list.txt", "-c", "copy", "final.mp4"], check=True)

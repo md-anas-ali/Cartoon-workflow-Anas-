@@ -4,6 +4,7 @@
 Secrets: COLAB_CLIENT_ID, COLAB_CLIENT_SECRET, COLAB_REFRESH_TOKEN. Optional: COLAB_ACCELERATOR (e.g. T4).
 `python colab_run.py --cleanup` deletes this run's runtime.
 """
+import subprocess
 import base64, json, os, pathlib, shutil, signal, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 HOST = "https://colaboratory.googleapis.com"
@@ -108,7 +109,7 @@ def execute(code):
     raise RuntimeError("Colab did not finish in time")
 
 
-def render(env, work="/content/cartoon", pause=60):
+def render(env, work="/content/cartoon", pause=60, on_clips=None):
     """Start colab_render.py in the background and ask about it often: no request stays open for long."""
     execute(f"""import os, subprocess, sys
 if not os.path.exists('{work}/render.log'):
@@ -121,15 +122,40 @@ if not os.path.exists('{work}/render.log'):
         out = execute(f"""import os
 done = os.path.exists('{work}/render.code') and open('{work}/render.code').read().strip()
 text = open('{work}/render.log', errors='replace').read() if os.path.exists('{work}/render.log') else ''
+ready = 0
+while os.path.exists('{work}/clip%d.done' % (ready + 1)):
+    ready += 1
+print('CLIPS', ready)
 print('STATUS', done or 'running')
 last = [x for x in text.splitlines() if x.strip()][-1:]
 print(text[-6000:] if done else '\\n'.join(last))""")
+        if on_clips:
+            on_clips(int(out.split("CLIPS ", 1)[-1].split()[0]))
         status = out.split("STATUS ", 1)[-1].split()[0]
         if status != "running":
             if status != "0":
                 raise RuntimeError("colab_render.py failed, see the log above")
             return
     raise RuntimeError("Colab did not finish in time")
+
+
+def save_clips(ready, saved):
+    """Copy each finished clip to GitHub at once, so that a lost GPU does not lose it."""
+    for n in range(len(saved) + 1, ready + 1):
+        local = f"output/clip{n}.mp4"
+        try:
+            download(f"content/cartoon/clip{n}.mp4", local)
+        except Exception as e:
+            log(f"clip {n} not copied yet: {str(e)[:200]}")      # tried again at the next check
+            return
+        saved.append(local)
+        log(f"clip {n} saved")
+
+
+def join(saved, final="output/final.mp4"):
+    listing = pathlib.Path(final).with_name("list.txt")
+    listing.write_text("".join(f"file '{pathlib.Path(c).name}'\n" for c in saved))
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-i", str(listing), "-c", "copy", final], check=True)
 
 
 def create_runtime():
@@ -184,6 +210,7 @@ def main():
         return delete_runtime()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))     # a cancelled run still releases the GPU
     token()                                                    # a bad login stops here
+    saved, complete = [], False
     try:
         create_runtime()
         execute("import os; os.makedirs('/content/cartoon', exist_ok=True)")
@@ -192,11 +219,19 @@ def main():
         env = {n: os.environ[n] for n in PASS_ENV if os.environ.get(n)}
         env["LANGUAGE"] = os.environ.get("LANGUAGE") or "bn"     # Colab's own LANGUAGE is en_US
         log("rendering on Colab (the first step downloads more than 20 GB of model files)")
-        render(env)
+        render(env, on_clips=lambda ready: save_clips(ready, saved))
         download("content/cartoon/final.mp4", "output/final.mp4")
         log("saved output/final.mp4")
+        complete = True
+    except Exception as e:
+        if not saved:
+            raise
+        log(f"::warning::The run stopped early: {str(e)[:300]}")
     finally:
         delete_runtime()
+        if saved and not complete:
+            join(saved)
+            log(f"::warning::output/final.mp4 is made from the {len(saved)} finished clip(s) only")
 
 
 if __name__ == "__main__":
