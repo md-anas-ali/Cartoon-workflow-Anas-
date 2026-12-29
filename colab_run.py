@@ -90,7 +90,8 @@ def execute(code):
         except (RuntimeError, OSError) as e:
             waiting = "DEADLINE_EXCEEDED" in str(e) or isinstance(e, TimeoutError)
             failures = 0 if waiting else failures + 1
-            if not waiting and (failures >= 6 or not any(s in str(e) for s in ("UNAVAILABLE", "RESOURCE_EXHAUSTED", "reset", "timed out"))):
+            if not waiting and (failures >= 6 or not any(s in str(e) for s in ("UNAVAILABLE", "RESOURCE_EXHAUSTED", "reset", "timed out",
+                                                            "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504"))):
                 raise
             log("still running on Colab ..." if waiting else f"retrying: {str(e)[:200]}")
             time.sleep(15 * max(failures, 1))
@@ -103,7 +104,30 @@ def execute(code):
             err = out["executionError"]
             log(out.get("stderr", "")[-3000:])
             raise RuntimeError(f"Colab code failed: {err.get('name')}: {err.get('value')}")
-        return
+        return out.get("stdout", "")
+    raise RuntimeError("Colab did not finish in time")
+
+
+def render(env, work="/content/cartoon", pause=60):
+    """Start colab_render.py in the background and ask about it often: no request stays open for long."""
+    execute(f"""import os, subprocess, sys
+if not os.path.exists('{work}/render.log'):
+    env = {{**os.environ, **{env!r}}}
+    subprocess.Popen(['bash', '-c', '"$0" -u colab_render.py > render.log 2>&1; echo $? > render.code', sys.executable],
+                     cwd='{work}', env=env, start_new_session=True)""")
+    end = time.monotonic() + MAX_SECONDS
+    while time.monotonic() < end:
+        time.sleep(pause)
+        out = execute(f"""import os
+done = os.path.exists('{work}/render.code') and open('{work}/render.code').read().strip()
+text = open('{work}/render.log', errors='replace').read() if os.path.exists('{work}/render.log') else ''
+print('STATUS', done or 'running')
+print(text[-6000:] if done else text[-300:])""")
+        status = out.split("STATUS ", 1)[-1].split()[0]
+        if status != "running":
+            if status != "0":
+                raise RuntimeError("colab_render.py failed, see the log above")
+            return
     raise RuntimeError("Colab did not finish in time")
 
 
@@ -167,13 +191,7 @@ def main():
         env = {n: os.environ[n] for n in PASS_ENV if os.environ.get(n)}
         env["LANGUAGE"] = os.environ.get("LANGUAGE") or "bn"     # Colab's own LANGUAGE is en_US
         log("rendering on Colab (the first step downloads more than 20 GB of model files)")
-        execute(f"""import os, subprocess, sys
-env = {{**os.environ, **{env!r}}}
-with open('/content/render.log', 'w') as f:
-    code = subprocess.run([sys.executable, '-u', 'colab_render.py'], cwd='/content/cartoon', env=env,
-                          stdout=f, stderr=subprocess.STDOUT).returncode
-print(open('/content/render.log', errors='replace').read()[-6000:])
-assert code == 0, 'colab_render.py failed, see the log above'""")
+        render(env)
         download("content/cartoon/final.mp4", "output/final.mp4")
         log("saved output/final.mp4")
     finally:
