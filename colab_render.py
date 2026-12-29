@@ -29,7 +29,7 @@ STEPS = int(os.environ.get("STEPS") or 30)
 story = json.loads(pathlib.Path("story.json").read_text(encoding="utf-8"))
 count = int(os.environ.get("CLIPS") or 4)
 scenes, lines = story["scenes"][:count], story["lines"][:count]
-base = f"{STYLES[style_name()]}. Characters: {story.get('characters', '')}. Place: {story.get('setting', '')}."
+base = f"{STYLES[style_name()]}. {story.get('look', '')} Characters: {story.get('characters', '')}. Place: {story.get('setting', '')}."
 prompts = [f"{base} Action: {s} Characters stay in the center. No text." for s in scenes]
 
 print("loading the text model", flush=True)

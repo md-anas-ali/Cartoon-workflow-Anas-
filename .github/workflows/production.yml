@@ -9,10 +9,10 @@ on:
         options: [colab, api, story]
         default: colab
       style:
-        description: "A1 stick B&W, A2 pop, A3 cave, A4 cozy, A5 history, A6 noir, A7 1930s, A8 anime, A9 voxel, A10 paper"
+        description: "variable = use the VIDEO_STYLE repository variable"
         type: choice
-        options: [A1, A2, A3, A4, A5, A6, A7, A8, A9, A10]
-        default: A8
+        options: [variable, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, B1, B2, B3, B4, B5, B6, B7, B8, B9, B10]
+        default: variable
 
 permissions:
   contents: write
@@ -46,7 +46,7 @@ jobs:
           NOVAI_API_KEYS: ${{ secrets.NOVAI_API_KEYS }}
           NOVAI_API_KEY: ${{ secrets.NOVAI_API_KEY }}
           ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
-          VIDEO_STYLE: ${{ inputs.style }}
+          VIDEO_STYLE: ${{ inputs.style != 'variable' && inputs.style || vars.VIDEO_STYLE }}
           CLIPS: ${{ vars.CLIPS }}
           VOICE: ${{ vars.VOICE }}
           STORY_ONLY: ${{ inputs.mode != 'api' && '1' || '' }}
@@ -59,7 +59,7 @@ jobs:
           COLAB_CLIENT_SECRET: ${{ secrets.COLAB_CLIENT_SECRET }}
           COLAB_REFRESH_TOKEN: ${{ secrets.COLAB_REFRESH_TOKEN }}
           COLAB_ACCELERATOR: ${{ vars.COLAB_ACCELERATOR }}
-          VIDEO_STYLE: ${{ inputs.style }}
+          VIDEO_STYLE: ${{ inputs.style != 'variable' && inputs.style || vars.VIDEO_STYLE }}
           CLIPS: ${{ vars.CLIPS }}
           VOICE: ${{ vars.VOICE }}
           LANGUAGE: ${{ vars.LANGUAGE }}

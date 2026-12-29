@@ -65,7 +65,7 @@ def main():
         remember(story)
         print("story.json ready for Colab", flush=True)
         return
-    base = f"{STYLES[style]}. Characters: {story.get('characters', '')}. Place: {story.get('setting', '')}."
+    base = f"{STYLES[style]}. {story.get('look', '')} Characters: {story.get('characters', '')}. Place: {story.get('setting', '')}."
     done = []
     scenes = story["scenes"][:CLIPS]
     # Hook first, punchline second, then the middle: if calls run out, the joke still has both ends.
