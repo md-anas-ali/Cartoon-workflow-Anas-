@@ -27,13 +27,20 @@ def write_story(client, style):
     old = HISTORY.read_text(encoding="utf-8")[-3000:] if HISTORY.exists() else ""
     guide = style_guide.load(style)
     for _ in range(3):
-        story = ask(client, f"""Invent a NEW comedy, with a narrator, about an ordinary person's everyday trouble in Bangladesh
+        story = ask(client, f"""You are the script writer and director of the Stickman Video Director skill. Style: {style}.
+Invent a NEW comedy, with a narrator, about an ordinary person's everyday trouble in Bangladesh
 (for example mosquitoes, the bathroom queue, a naughty friend). Different from these earlier stories:
 {old}
-The art style is: {STYLES[style]}. Describe the characters and place so that they fit this style.
-Follow the drawing, character, acting and camera rules of the STYLE GUIDE below when you write "characters", "setting",
-"scenes" and "look". The guide was written for other tools: ignore its installing, commands, files, reference images,
-reviews, spending, narration and duration rules. The number of scenes and the JSON format given here always win.
+Work in this order, silently:
+1. Story arc: Hook, Setup, Escalation, Turn, Button (a visual punchline). No lecture at the end.
+2. Storyboard: for each scene decide the shot size, one visible action, the reaction on the face, the camera move and what
+   carries over from the scene before (same clothes, props and place).
+3. Check: each line adds to what the picture shows, and the story makes sense with the sound off.
+4. Write each scene prompt from the storyboard: shot, character, action, reaction, camera.
+The art style is: {STYLES[style]}. The STYLE GUIDE below is your main rulebook for story tone, drawing, character, acting
+and camera. It was written for other tools: ignore its installing, commands, files, reference images, approvals, reviews,
+spending, narration and duration rules. Nobody will approve a storyboard, so go straight to the final answer.
+The number of scenes and the JSON format given here always win.
 <STYLE GUIDE>
 {guide}
 </STYLE GUIDE>
