@@ -97,7 +97,8 @@ def collect_keys(platforms):
                     continue
                 if "=" in part:                      # provider=key
                     plat, key = part.split("=", 1)
-                    out.append((plat.strip().lower(), key.strip()))
+                    plat = plat.strip().lower()
+                    out.append((ALIASES.get(plat, plat), key.strip()))
                 else:
                     plat = next((p for pre, p in PREFIX_TO_PLATFORM if part.startswith(pre)), None)
                     if plat:
