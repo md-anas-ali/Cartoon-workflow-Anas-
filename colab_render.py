@@ -1,9 +1,16 @@
 """Runs ON the Colab GPU: story.json -> Wan 2.1 clips -> voice -> final.mp4 (same steps as cartoon_colab.ipynb)."""
-import gc, json, os, pathlib, subprocess, sys
+import gc, json, os, pathlib, shutil, subprocess, sys
 
 subprocess.run([sys.executable, "-m", "pip", "-q", "install", "diffusers==0.43.0", "bitsandbytes", "accelerate", "peft",
                 "ftfy", "imageio", "imageio-ffmpeg", "edge-tts==7.4.3"], check=True)
-subprocess.run("apt-get -qq update && apt-get -qq install -y ffmpeg fonts-dejavu-core > /dev/null", shell=True, check=True)
+if not shutil.which("ffmpeg"):
+    if shutil.which("apt-get") and (os.geteuid() == 0 or shutil.which("sudo")):      # Colab, Lightning
+        sudo = "" if os.geteuid() == 0 else "sudo "
+        subprocess.run(f"{sudo}apt-get -qq update && {sudo}apt-get -qq install -y ffmpeg fonts-dejavu-core > /dev/null",
+                       shell=True, check=True)
+    else:                                                                            # Studio Lab: no root
+        subprocess.run(["conda", "install", "-y", "-q", "--prefix", sys.prefix, "-c", "conda-forge",
+                        "ffmpeg", "fonts-conda-forge"], check=True)
 
 import numpy as np
 import torch
@@ -18,8 +25,9 @@ assert torch.cuda.is_available(), "no GPU on this runtime"
 MODEL_ID = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers"
 try:                                        # the saved copy in the GitHub Release first
     from model_cache import restore
-    restore("/content/wan")
-    MODEL_ID = "/content/wan"
+    wan = os.environ.get("WAN_DIR") or "/content/wan"
+    restore(wan)
+    MODEL_ID = wan
 except Exception as e:
     print(f"release copy not used ({e}), downloading from Hugging Face", flush=True)
 NEGATIVE = "blurry, low quality, distorted, deformed hands, extra limbs, text, subtitles, watermark, static image"

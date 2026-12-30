@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "colab = video on Colab GPU, hf = Hugging Face GPU, api = video with API keys, story = story only"
+        description: "colab = video on Colab GPU, hf = Hugging Face GPU, lightning = Lightning AI GPU, api = video with API keys, story = story only"
         type: choice
-        options: [colab, hf, api, story]
+        options: [colab, hf, lightning, api, story]
         default: colab
       style:
         description: "variable = use the VIDEO_STYLE repository variable"
@@ -81,6 +81,32 @@ jobs:
         run: |
           pip install -U gradio_client huggingface_hub
           python hf_run.py
+      - name: Make the video on Lightning AI GPU
+        if: inputs.mode == 'lightning'
+        env:
+          LIGHTNING_USER_ID: ${{ secrets.LIGHTNING_USER_ID }}
+          LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
+          LIGHTNING_TEAMSPACE: ${{ vars.LIGHTNING_TEAMSPACE }}
+          LIGHTNING_STUDIO: ${{ vars.LIGHTNING_STUDIO }}
+          LIGHTNING_MACHINE: ${{ vars.LIGHTNING_MACHINE }}
+          VIDEO_STYLE: ${{ inputs.style != 'variable' && inputs.style || vars.VIDEO_STYLE }}
+          CLIPS: ${{ vars.CLIPS }}
+          VOICE: ${{ vars.VOICE }}
+          LANGUAGE: ${{ vars.LANGUAGE }}
+          SEED: ${{ vars.SEED }}
+          STEPS: ${{ vars.STEPS }}
+          FAST: ${{ vars.FAST }}
+        run: |
+          pip install lightning-sdk==2026.12.23
+          python lightning_run.py
+      - name: Release the Lightning AI GPU
+        if: cancelled() && inputs.mode == 'lightning'
+        env:
+          LIGHTNING_USER_ID: ${{ secrets.LIGHTNING_USER_ID }}
+          LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
+          LIGHTNING_TEAMSPACE: ${{ vars.LIGHTNING_TEAMSPACE }}
+          LIGHTNING_STUDIO: ${{ vars.LIGHTNING_STUDIO }}
+        run: python lightning_run.py --cleanup
       - name: Release the Colab GPU
         if: cancelled() && inputs.mode == 'colab'
         env:
