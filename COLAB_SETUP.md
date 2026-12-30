@@ -16,6 +16,11 @@ MacroFlow-তে যে মান দিয়েছেন সেগুলোই
 OAuth consent screen **Testing** অবস্থায় থাকলে refresh token ৭ দিন পরে বাতিল হয়। Publish করে নিন।
 
 ## চালানো
-Actions → Video Production → Run workflow → mode: `colab`। শেষে artifact-এ `final.mp4` পাবেন।
+Actions → Video Production → Run workflow → mode: `colab`। `videos` ঘরে কয়টা ভিডিও চান দিন (default ১০)। প্রতিটার গল্প আলাদা। শেষে artifact-এ `video1.mp4` … `video10.mp4` পাবেন (১টা দিলে `final.mp4`)।
+
+- GPU একটার পর একটা ভিডিও বানায়, model একবারই load হয়।
+- Colab বন্ধ হয়ে গেলে নতুন GPU নিয়ে (মোট ৩ বার পর্যন্ত চেষ্টা) বাকি ক্লিপগুলো বানায়।
+- অর্ধেক হওয়া ভিডিও `videoN_partial.mp4` নামে থাকে।
+- GitHub Actions-এর সময়সীমা ৬ ঘণ্টা, আর free Colab আগেও বন্ধ হতে পারে। তাই ১০টা পুরো হবেই, সেই নিশ্চয়তা নেই।
 
 ঐচ্ছিক variables: `COLAB_ACCELERATOR` (default T4), `SEED`, `STEPS`, `VIDEO_STYLE`, `CLIPS`, `VOICE`, `LANGUAGE`।

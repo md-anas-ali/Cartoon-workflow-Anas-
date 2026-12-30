@@ -11,7 +11,10 @@ HOST = "https://colaboratory.googleapis.com"
 RUNTIME = f"runtimes/cartoon-{os.environ.get('GITHUB_RUN_ID', 'local')}-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
 FILES = ["colab_render.py", "video_api.py", "voice.py", "model_cache.py", "release_sync.py",
          "output/story.json"]
-PASS_ENV = ["VIDEO_STYLE", "LANGUAGE", "VOICE", "CLIPS", "SEED", "STEPS", "FAST", "GITHUB_REPOSITORY"]
+PASS_ENV = ["VIDEO_STYLE", "LANGUAGE", "VOICE", "CLIPS", "SEED", "STEPS", "FAST", "ONLY", "GITHUB_REPOSITORY"]
+BASE_RUNTIME = RUNTIME
+OUT = pathlib.Path("output"); PARTS = OUT / "parts"
+ATTEMPTS = 3
 MAX_SECONDS = 4 * 3600
 _token = {"value": "", "until": 0.0}
 
@@ -109,28 +112,25 @@ def execute(code):
     raise RuntimeError("Colab did not finish in time")
 
 
-def render(env, work="/content/cartoon", pause=60, on_clips=None):
+def render(env, work="/content/cartoon", pause=60, on_done=None, deadline=None):
     """Start colab_render.py in the background and ask about it often: no request stays open for long."""
     execute(f"""import os, subprocess, sys
 if not os.path.exists('{work}/render.log'):
     env = {{**os.environ, **{env!r}}}
     subprocess.Popen(['bash', '-c', '"$0" -u colab_render.py > render.log 2>&1; echo $? > render.code', sys.executable],
                      cwd='{work}', env=env, start_new_session=True)""")
-    end = time.monotonic() + MAX_SECONDS
+    end = deadline or time.monotonic() + MAX_SECONDS
     while time.monotonic() < end:
         time.sleep(pause)
         out = execute(f"""import os
 done = os.path.exists('{work}/render.code') and open('{work}/render.code').read().strip()
 text = open('{work}/render.log', errors='replace').read() if os.path.exists('{work}/render.log') else ''
-ready = 0
-while os.path.exists('{work}/clip%d.done' % (ready + 1)):
-    ready += 1
-print('CLIPS', ready)
+print('DONE', *[f[:-5] for f in sorted(os.listdir('{work}')) if f.endswith('.done')])
 print('STATUS', done or 'running')
 last = [x for x in text.splitlines() if x.strip()][-1:]
 print(text[-6000:] if done else '\\n'.join(last))""")
-        if on_clips:
-            on_clips(int(out.split("CLIPS ", 1)[-1].split()[0]))
+        if on_done:
+            on_done(out.split("DONE", 1)[-1].split("\n", 1)[0].split())
         status = out.split("STATUS ", 1)[-1].split()[0]
         if status != "running":
             if status != "0":
@@ -156,6 +156,77 @@ def join(saved, final="output/final.mp4"):
     listing = pathlib.Path(final).with_name("list.txt")
     listing.write_text("".join(f"file '{pathlib.Path(c).name}'\n" for c in saved))
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-i", str(listing), "-c", "copy", final], check=True)
+
+
+def concat(clips, final):
+    listing = PARTS / "list.txt"
+    listing.write_text("".join(f"file '{c.name}'\n" for c in clips))
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-i", str(listing), "-c", "copy", str(final)], check=True)
+
+
+def collect(names):
+    """Copy every new clip and video to GitHub at once, so that a lost GPU does not lose it."""
+    for name in names:
+        local = (PARTS if "clip" in name else OUT) / f"{name}.mp4"
+        if local.exists():
+            continue
+        tmp = local.with_suffix(".tmp")
+        try:
+            download(f"content/cartoon/{name}.mp4", tmp)
+        except Exception as e:
+            log(f"{name} not copied yet: {str(e)[:200]}")        # tried again at the next check
+            continue
+        tmp.replace(local)                                       # never keep half a file
+        log(f"{name} saved")
+
+
+def batch(stories):
+    """All videos of output/stories.json. A lost runtime is replaced and only the missing clips are made."""
+    PARTS.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + 60 * int(os.environ.get("MAX_MINUTES") or 310)
+    everything = range(1, len(stories) + 1)
+
+    def missing():
+        return [i for i in everything if not (OUT / f"video{i}.mp4").exists()]
+
+    try:
+        for attempt in range(1, ATTEMPTS + 1):
+            if not missing() or time.monotonic() > deadline - 600:
+                break
+            global RUNTIME
+            RUNTIME = f"{BASE_RUNTIME}-{attempt}"
+            log(f"attempt {attempt}: {len(missing())} video(s) to make")
+            try:
+                create_runtime()
+                execute("import os; os.makedirs('/content/cartoon', exist_ok=True)")
+                for path in [*FILES, "output/stories.json"]:
+                    upload(path)
+                for i in missing():                              # clips saved from an earlier runtime
+                    for clip in sorted(PARTS.glob(f"v{i}_clip*.mp4")):
+                        upload(clip)
+                        marker = clip.with_suffix(".done")
+                        marker.touch()
+                        upload(marker)
+                env = {n: os.environ[n] for n in PASS_ENV if os.environ.get(n)}
+                env["LANGUAGE"] = os.environ.get("LANGUAGE") or "bn"
+                env["ONLY"] = ",".join(map(str, missing()))
+                render(env, on_done=collect, deadline=deadline)
+            except Exception as e:
+                log(f"::warning::attempt {attempt} stopped: {str(e)[:300]}")
+                time.sleep(60)
+            finally:
+                delete_runtime()
+    finally:
+        for i in missing():                                      # keep what a half-made video has
+            clips = sorted(PARTS.glob(f"v{i}_clip*.mp4"))
+            if clips:
+                concat(clips, OUT / f"video{i}_partial.mp4")
+        made = len(stories) - len(missing())
+        log(f"{made} of {len(stories)} videos complete")
+    if missing():
+        log(f"::warning::not complete: video {', '.join(map(str, missing()))}")
+    if not any(OUT.glob("video*.mp4")):
+        raise SystemExit("No video was made")
 
 
 def create_runtime():
@@ -206,10 +277,15 @@ def download(remote, local):
 
 
 def main():
+    global RUNTIME
     if "--cleanup" in sys.argv:
-        return delete_runtime()
+        for RUNTIME in [BASE_RUNTIME, *(f"{BASE_RUNTIME}-{a}" for a in range(1, ATTEMPTS + 1))]:
+            delete_runtime()
+        return
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))     # a cancelled run still releases the GPU
     token()                                                    # a bad login stops here
+    if (OUT / "stories.json").exists():
+        return batch(json.loads((OUT / "stories.json").read_text(encoding="utf-8")))
     saved, complete = [], False
     try:
         create_runtime()
@@ -219,7 +295,13 @@ def main():
         env = {n: os.environ[n] for n in PASS_ENV if os.environ.get(n)}
         env["LANGUAGE"] = os.environ.get("LANGUAGE") or "bn"     # Colab's own LANGUAGE is en_US
         log("rendering on Colab (the first step downloads more than 20 GB of model files)")
-        render(env, on_clips=lambda ready: save_clips(ready, saved))
+        def on_done(names):
+            ready = 0
+            while f"clip{ready + 1}" in names:
+                ready += 1
+            save_clips(ready, saved)
+
+        render(env, on_done=on_done)
         download("content/cartoon/final.mp4", "output/final.mp4")
         log("saved output/final.mp4")
         complete = True

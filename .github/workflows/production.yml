@@ -8,6 +8,10 @@ on:
         type: choice
         options: [colab, hf, lightning, modal, api, story]
         default: colab
+      videos:
+        description: "colab mode: how many videos (each with its own story) in one run"
+        type: string
+        default: "10"
       style:
         description: "variable = use the VIDEO_STYLE repository variable"
         type: choice
@@ -20,7 +24,7 @@ permissions:
 jobs:
   video:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -49,6 +53,7 @@ jobs:
           VIDEO_STYLE: ${{ inputs.style != 'variable' && inputs.style || vars.VIDEO_STYLE }}
           CLIPS: ${{ vars.CLIPS }}
           VOICE: ${{ vars.VOICE }}
+          VIDEOS: ${{ inputs.mode == 'colab' && inputs.videos || '1' }}
           STORY_ONLY: ${{ inputs.mode != 'api' && '1' || '' }}
           LANGUAGE: ${{ vars.LANGUAGE }}
         run: python production.py
@@ -136,7 +141,9 @@ jobs:
           name: video-${{ github.run_number }}
           path: |
             output/final.mp4
+            output/video*.mp4
             output/story.json
+            output/stories.json
       - name: Save story history
         run: |
           git config user.name "github-actions[bot]"

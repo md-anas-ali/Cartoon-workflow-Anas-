@@ -63,12 +63,34 @@ def remember(story):
         f.write(f"{datetime.date.today()}: {story['summary']}\n")
 
 
+def write_batch(client, style, videos):
+    """Several different stories for one GPU session: output/stories.json."""
+    stories = []
+    for i in range(1, videos + 1):
+        print(f"story {i} of {videos}", flush=True)
+        try:
+            story = write_story(client, style)
+        except SystemExit as e:              # free models used up: make the videos we have stories for
+            if not stories:
+                raise
+            print(f"::warning::only {len(stories)} stories: {e}", flush=True)
+            break
+        stories.append(story)
+        remember(story)                      # the next story must be different from this one
+    for name, data in (("stories.json", stories), ("story.json", stories[0])):
+        (OUT / name).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"{len(stories)} stories ready for Colab", flush=True)
+
+
 def main():
     style = style_name()
     OUT.mkdir(exist_ok=True)
     client = OpenAI(base_url="http://127.0.0.1:3001/v1", api_key=os.environ["FREELLMAPI_KEY"], timeout=300)
     only = os.environ.get("STORY_ONLY") == "1"          # Colab makes the clips: no video key needed
     keys = None if only else Keys()
+    videos = int(os.environ.get("VIDEOS") or 1)
+    if only and videos > 1:
+        return write_batch(client, style, videos)
     story = write_story(client, style)
     (OUT / "story.json").write_text(json.dumps(story, indent=2, ensure_ascii=False), encoding="utf-8")
     if only:
