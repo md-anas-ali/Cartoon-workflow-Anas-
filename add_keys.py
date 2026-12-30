@@ -42,7 +42,7 @@ PASSWORD = secrets.token_hex(16)
 
 # secret-নামের প্রিফিক্স যেগুলো platform id এর সাথে হুবহু মেলে না
 ALIASES = {"gemini": "google", "hf": "huggingface", "huggingface": "huggingface",
-           "glm": "zhipu", "nim": "nvidia", "cf": "cloudflare"}
+           "glm": "zhipu", "nim": "nvidia", "cf": "cloudflare", "co": "cohere"}
 # key prefix -> platform (শুধু ALL_FREE_LLM_KEYS এ provider ছাড়া key দিলে)
 PREFIX_TO_PLATFORM = [
     ("AIza", "google"), ("gsk_", "groq"), ("nvapi-", "nvidia"),
@@ -78,6 +78,36 @@ def load_secrets():
     except json.JSONDecodeError:
         pass
     return merged
+
+
+def cloudflare_account(token):
+    """The account id of a Cloudflare token, or "" when the token is not allowed to tell."""
+    req = urllib.request.Request("https://api.cloudflare.com/client/v4/accounts",
+                                 headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)["result"][0]["id"]
+    except Exception:
+        return ""
+
+
+def cloudflare_keys(env):
+    """FreeLLMAPI wants "account_id:token". One token per line; without CLOUDFLARE_ACCOUNT_ID it is looked up."""
+    def lines(name):
+        return [v.strip() for v in (env.get(name) or "").splitlines() if v.strip()]
+    ids = lines("CLOUDFLARE_ACCOUNT_ID")
+    tokens = lines("CLOUDFLARE_API_TOKEN") or lines("CLOUDFLARE_API_KEY")
+    out = []
+    for i, token in enumerate(tokens):
+        if ":" not in token:
+            account = ids[i] if i < len(ids) else ids[0] if len(ids) == 1 and len(tokens) == 1 else ""
+            account = account or cloudflare_account(token)
+            if not account:
+                print(f"⚠️  cloudflare token {i + 1}: account id not found, add the secret CLOUDFLARE_ACCOUNT_ID")
+                continue
+            token = f"{account}:{token}"
+        out.append(("cloudflare", token))
+    return out
 
 
 def collect_keys(platforms):
@@ -116,10 +146,8 @@ def collect_keys(platforms):
                     out.append((plat, key.strip()))
         else:
             unmatched.append(name)
-    cf_id = env.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
-    cf_tok = (env.get("CLOUDFLARE_API_TOKEN") or env.get("CLOUDFLARE_API_KEY") or "").strip()
-    if cf_id and cf_tok and "cloudflare" in platforms:   # FreeLLMAPI চায় "account_id:token"
-        out.append(("cloudflare", cf_tok if ":" in cf_tok else f"{cf_id}:{cf_tok}"))
+    if "cloudflare" in platforms:
+        out += cloudflare_keys(env)
     if unmatched:
         print("ℹ️  FreeLLMAPI তে নেই, তাই বাদ: " + ", ".join(sorted(unmatched)))
     return out
