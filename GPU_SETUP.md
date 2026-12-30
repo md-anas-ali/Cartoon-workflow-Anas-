@@ -12,3 +12,9 @@
 2. Studio Lab-এ GPU runtime চালু করুন, repo clone করে `story.json` repo folder-এ রাখুন।
 3. `python studiolab_run.py`
 4. `final.mp4` download করুন। Model `/tmp`-এ থাকে, তাই নতুন session-এ আবার নামবে।
+
+## Modal (workflow থেকে চলে)
+1. modal.com-এ account খুলুন। Starter plan-এ মাসে $30 credit পাওয়া যায়; GPU-র জন্য payment method লাগতে পারে।
+2. Settings → API Tokens থেকে token নিয়ে GitHub Secrets-এ `MODAL_TOKEN_ID` ও `MODAL_TOKEN_SECRET` দিন।
+3. Actions → Video Production → mode: `modal` (প্রথমবার CLIPS=1)।
+4. Credit শেষ হলে টাকা কাটতে পারে, তাই Modal-এ spend limit দিন।

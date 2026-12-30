@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "colab = video on Colab GPU, hf = Hugging Face GPU, lightning = Lightning AI GPU, api = video with API keys, story = story only"
+        description: "colab = video on Colab GPU, hf = Hugging Face GPU, lightning = Lightning AI GPU, modal = Modal GPU, api = video with API keys, story = story only"
         type: choice
-        options: [colab, hf, lightning, api, story]
+        options: [colab, hf, lightning, modal, api, story]
         default: colab
       style:
         description: "variable = use the VIDEO_STYLE repository variable"
@@ -107,6 +107,22 @@ jobs:
           LIGHTNING_TEAMSPACE: ${{ vars.LIGHTNING_TEAMSPACE }}
           LIGHTNING_STUDIO: ${{ vars.LIGHTNING_STUDIO }}
         run: python lightning_run.py --cleanup
+      - name: Make the video on Modal GPU
+        if: inputs.mode == 'modal'
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          MODAL_GPU: ${{ vars.MODAL_GPU }}
+          VIDEO_STYLE: ${{ inputs.style != 'variable' && inputs.style || vars.VIDEO_STYLE }}
+          CLIPS: ${{ vars.CLIPS }}
+          VOICE: ${{ vars.VOICE }}
+          LANGUAGE: ${{ vars.LANGUAGE }}
+          SEED: ${{ vars.SEED }}
+          STEPS: ${{ vars.STEPS }}
+          FAST: ${{ vars.FAST }}
+        run: |
+          pip install modal==1.7.1
+          modal run modal_run.py
       - name: Release the Colab GPU
         if: cancelled() && inputs.mode == 'colab'
         env:

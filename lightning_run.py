@@ -36,6 +36,7 @@ def main():
         log(f"starting the Lightning Studio on {machine}")
         box.start(machine)
         box.run_with_exit_code(f"rm -rf {REMOTE} && mkdir -p {REMOTE}")
+        box.run_with_exit_code("pip install -q torch numpy transformers sentencepiece ftfy imageio imageio-ffmpeg")
         for path in FILES:
             box.upload_file(path, f"{REMOTE}/{pathlib.Path(path).name}", progress_bar=False)
         log("rendering (the log appears when the render ends; the first run downloads over 20 GB)")
