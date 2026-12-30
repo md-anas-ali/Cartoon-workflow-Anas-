@@ -12,7 +12,7 @@ HOST = "https://colaboratory.googleapis.com"
 RUNTIME = f"runtimes/cartoon-{os.environ.get('GITHUB_RUN_ID', 'local')}-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
 FILES = ["colab_render.py", "video_api.py", "voice.py", "model_cache.py", "release_sync.py",
          "output/story.json"]
-PASS_ENV = ["VIDEO_STYLE", "LANGUAGE", "VOICE", "CLIPS", "SEED", "STEPS", "FAST", "ONLY", "GITHUB_REPOSITORY"]
+PASS_ENV = ["VIDEO_STYLE", "LANGUAGE", "VOICE", "CLIPS", "SEED", "STEPS", "FAST", "ONLY", "VIDEO_MODEL", "GITHUB_REPOSITORY"]
 BASE_RUNTIME = RUNTIME
 OUT = pathlib.Path("output"); PARTS = OUT / "parts"
 ATTEMPTS = 3

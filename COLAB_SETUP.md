@@ -26,3 +26,6 @@ Actions → Video Production → Run workflow → mode: `colab`। `videos` ঘ�
 - GitHub Actions-এর সময়সীমা ৬ ঘণ্টা, আর free Colab আগেও বন্ধ হতে পারে। তাই ১০টা পুরো হবেই, সেই নিশ্চয়তা নেই।
 
 ঐচ্ছিক variables: `COLAB_ACCELERATOR` (default T4), `SEED`, `STEPS`, `VIDEO_STYLE`, `CLIPS`, `VOICE`, `LANGUAGE`।
+
+## ভিডিও model
+Default: LTX-Video 2B 0.9.6 distilled (T2V), ৮ step (colab, lightning, modal mode)। আগের Wan 2.1-এ ফিরতে repository variable `VIDEO_MODEL=wan` দিন।

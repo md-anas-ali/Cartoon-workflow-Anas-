@@ -71,6 +71,7 @@ jobs:
           SEED: ${{ vars.SEED }}
           STEPS: ${{ vars.STEPS }}
           FAST: ${{ vars.FAST }}
+          VIDEO_MODEL: ${{ vars.VIDEO_MODEL }}
         run: python colab_run.py
       - name: Make the video on Hugging Face GPU
         if: inputs.mode == 'hf'
@@ -101,6 +102,7 @@ jobs:
           SEED: ${{ vars.SEED }}
           STEPS: ${{ vars.STEPS }}
           FAST: ${{ vars.FAST }}
+          VIDEO_MODEL: ${{ vars.VIDEO_MODEL }}
         run: |
           pip install lightning-sdk==2026.12.23
           python accounts.py LIGHTNING_USER_ID LIGHTNING_API_KEY LIGHTNING_TEAMSPACE LIGHTNING_STUDIO -- python lightning_run.py
@@ -125,6 +127,7 @@ jobs:
           SEED: ${{ vars.SEED }}
           STEPS: ${{ vars.STEPS }}
           FAST: ${{ vars.FAST }}
+          VIDEO_MODEL: ${{ vars.VIDEO_MODEL }}
         run: |
           pip install modal==1.7.1
           python accounts.py MODAL_TOKEN_ID MODAL_TOKEN_SECRET -- modal run modal_run.py
