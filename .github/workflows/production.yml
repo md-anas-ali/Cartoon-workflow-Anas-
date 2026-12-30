@@ -103,7 +103,7 @@ jobs:
           FAST: ${{ vars.FAST }}
         run: |
           pip install lightning-sdk==2026.12.23
-          python lightning_run.py
+          python accounts.py LIGHTNING_USER_ID LIGHTNING_API_KEY LIGHTNING_TEAMSPACE LIGHTNING_STUDIO -- python lightning_run.py
       - name: Release the Lightning AI GPU
         if: cancelled() && inputs.mode == 'lightning'
         env:
@@ -111,7 +111,7 @@ jobs:
           LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
           LIGHTNING_TEAMSPACE: ${{ vars.LIGHTNING_TEAMSPACE }}
           LIGHTNING_STUDIO: ${{ vars.LIGHTNING_STUDIO }}
-        run: python lightning_run.py --cleanup
+        run: python accounts.py --all LIGHTNING_USER_ID LIGHTNING_API_KEY LIGHTNING_TEAMSPACE LIGHTNING_STUDIO -- python lightning_run.py --cleanup
       - name: Make the video on Modal GPU
         if: inputs.mode == 'modal'
         env:
@@ -127,7 +127,7 @@ jobs:
           FAST: ${{ vars.FAST }}
         run: |
           pip install modal==1.7.1
-          modal run modal_run.py
+          python accounts.py MODAL_TOKEN_ID MODAL_TOKEN_SECRET -- modal run modal_run.py
       - name: Release the Colab GPU
         if: cancelled() && inputs.mode == 'colab'
         env:

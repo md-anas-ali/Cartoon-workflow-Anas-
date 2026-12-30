@@ -4,7 +4,9 @@ Repo → Settings → Secrets and variables → Actions → New repository secre
 
 - `COLAB_CLIENT_ID`
 - `COLAB_CLIENT_SECRET`
-- `COLAB_REFRESH_TOKEN` (একাধিক হলে প্রতি লাইনে একটা; সবগুলো উপরের একই Client ID/Secret দিয়ে বানানো হতে হবে)
+- `COLAB_REFRESH_TOKEN`
+
+সব secret-এ একাধিক মান প্রতি লাইনে একটা করে দেওয়া যায়। এক secret-এর N নম্বর লাইন অন্যগুলোর N নম্বর লাইনের সাথে জোড়া হয়; কোনো secret-এ ১টা লাইন থাকলে সেটা সবার জন্য ব্যবহার হয়।
 
 MacroFlow-তে যে মান দিয়েছেন সেগুলোই দিন। GitHub পুরোনো secret দেখায় না, তাই মান হাতে না থাকলে নতুন করে বানান:
 

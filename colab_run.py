@@ -5,6 +5,7 @@ Secrets: COLAB_CLIENT_ID, COLAB_CLIENT_SECRET, COLAB_REFRESH_TOKEN. Optional: CO
 `python colab_run.py --cleanup` deletes this run's runtime.
 """
 import subprocess
+from accounts import accounts
 import base64, json, os, pathlib, shutil, signal, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 HOST = "https://colaboratory.googleapis.com"
@@ -20,21 +21,22 @@ _token = {"value": "", "until": 0.0}
 _account = 0                        # which line of COLAB_REFRESH_TOKEN is in use
 
 
-def refresh_tokens():
-    """COLAB_REFRESH_TOKEN: one token per line."""
-    lines = os.environ.get("COLAB_REFRESH_TOKEN", "").splitlines()
-    return list(dict.fromkeys(t.strip() for t in lines if t.strip()))
+NAMES = ["COLAB_CLIENT_ID", "COLAB_CLIENT_SECRET", "COLAB_REFRESH_TOKEN"]     # one value per line
+
+
+def colab_accounts():
+    return accounts(*NAMES)
 
 
 def use_account(n):
     global _account
-    _account = n % max(len(refresh_tokens()), 1)
+    _account = n % max(len(colab_accounts()), 1)
     _token.update(value="", until=0.0)
 
 
 def login(start=0):
     """Log in with the first token that works, beginning at line `start`."""
-    count = max(len(refresh_tokens()), 1)
+    count = max(len(colab_accounts()), 1)
     for k in range(count):
         use_account(start + k)
         try:
@@ -63,12 +65,11 @@ def send(method, url, headers, data=None, timeout=60):
 def token():
     """Short-lived access token from the refresh token."""
     if time.time() > _token["until"]:
-        names = ["COLAB_CLIENT_ID", "COLAB_CLIENT_SECRET", "COLAB_REFRESH_TOKEN"]
-        missing = [n for n in names if not os.environ.get(n, "").strip()]
+        account = colab_accounts()[_account]
+        missing = [n for n in NAMES if not account[n]]
         if missing:
             raise SystemExit("Add these repository secrets first: " + ", ".join(missing))
-        form = {n[6:].lower(): os.environ[n].strip() for n in names}
-        form["refresh_token"] = refresh_tokens()[_account]
+        form = {n[6:].lower(): account[n] for n in NAMES}
         form["grant_type"] = "refresh_token"
         raw, _ = send("POST", "https://oauth2.googleapis.com/token",
                       {"Content-Type": "application/x-www-form-urlencoded"}, urllib.parse.urlencode(form).encode())
@@ -262,7 +263,7 @@ def batch(stories):
 
 
 def attempts():
-    return max(ATTEMPTS, len(refresh_tokens()))          # every token gets a turn
+    return max(ATTEMPTS, len(colab_accounts()))          # every token gets a turn
 
 
 def create_runtime():
@@ -315,7 +316,7 @@ def download(remote, local):
 def main():
     global RUNTIME
     if "--cleanup" in sys.argv:
-        for n in range(max(len(refresh_tokens()), 1)):           # a runtime belongs to one account
+        for n in range(max(len(colab_accounts()), 1)):           # a runtime belongs to one account
             use_account(n)
             for RUNTIME in [BASE_RUNTIME, *(f"{BASE_RUNTIME}-{a}" for a in range(1, attempts() + 1))]:
                 try:
