@@ -104,10 +104,15 @@ def cloudflare_fits(account, token):
 
 def cloudflare_keys(env):
     """FreeLLMAPI wants "account_id:token". One token per line; account ids may be in any order."""
-    def lines(name):
-        return [v.strip() for v in (env.get(name) or "").splitlines() if v.strip()]
-    ids = lines("CLOUDFLARE_ACCOUNT_ID")
-    tokens = lines("CLOUDFLARE_API_TOKEN") or lines("CLOUDFLARE_API_KEY")
+    def values(kind):
+        """Every value of CLOUDFLARE_<kind>, CLOUDFLARE_<kind>_1, _5, ... in the order of the numbers."""
+        names = [n for n in env if re.fullmatch(f"CLOUDFLARE_{kind}(_?\\d+)?", n)]
+        names.sort(key=lambda n: int((re.findall(r"\d+$", n) or [0])[0]))
+        return "\n".join(env[n] or "" for n in names)
+    # an account id is 32 hex characters, so numbering such as "1." or "5)" and commas do not matter
+    ids = list(dict.fromkeys(re.findall(r"(?<![0-9A-Za-z_-])[0-9a-f]{32}(?![0-9A-Za-z_-])", values("ACCOUNT_ID"))))
+    raw = values("API_TOKEN") or values("API_KEY")
+    tokens = list(dict.fromkeys(t for t in re.split(r"[\s,;]+", raw) if len(t) >= 20))
     out = []
     for i, token in enumerate(tokens):
         if ":" not in token:
@@ -147,7 +152,7 @@ def collect_keys(platforms):
                     if plat:
                         out.append((plat, part))
             continue
-        if name.startswith("CLOUDFLARE_") and name.endswith(("ACCOUNT_ID", "API_TOKEN", "API_KEY")):
+        if re.fullmatch(r"CLOUDFLARE_(ACCOUNT_ID|API_TOKEN|API_KEY)(_?\d+)?", name):
             continue                                  # নিচে আলাদাভাবে জোড়া লাগানো হয়
         if not re.search(r"(KEY|KEYS|TOKEN|SECRET)(_?\d+)?$", name):
             continue
