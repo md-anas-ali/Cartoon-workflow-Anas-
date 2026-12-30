@@ -17,6 +17,33 @@ OUT = pathlib.Path("output"); PARTS = OUT / "parts"
 ATTEMPTS = 3
 MAX_SECONDS = 4 * 3600
 _token = {"value": "", "until": 0.0}
+_account = 0                        # which line of COLAB_REFRESH_TOKEN is in use
+
+
+def refresh_tokens():
+    """COLAB_REFRESH_TOKEN: one token per line."""
+    lines = os.environ.get("COLAB_REFRESH_TOKEN", "").splitlines()
+    return list(dict.fromkeys(t.strip() for t in lines if t.strip()))
+
+
+def use_account(n):
+    global _account
+    _account = n % max(len(refresh_tokens()), 1)
+    _token.update(value="", until=0.0)
+
+
+def login(start=0):
+    """Log in with the first token that works, beginning at line `start`."""
+    count = max(len(refresh_tokens()), 1)
+    for k in range(count):
+        use_account(start + k)
+        try:
+            token()
+            log(f"Colab token {_account + 1} of {count}")
+            return
+        except (RuntimeError, OSError) as e:
+            log(f"::warning::Colab token {_account + 1} cannot log in: {str(e)[:200]}")
+    raise RuntimeError("No COLAB_REFRESH_TOKEN can log in")
 
 
 def log(msg):
@@ -41,6 +68,7 @@ def token():
         if missing:
             raise SystemExit("Add these repository secrets first: " + ", ".join(missing))
         form = {n[6:].lower(): os.environ[n].strip() for n in names}
+        form["refresh_token"] = refresh_tokens()[_account]
         form["grant_type"] = "refresh_token"
         raw, _ = send("POST", "https://oauth2.googleapis.com/token",
                       {"Content-Type": "application/x-www-form-urlencoded"}, urllib.parse.urlencode(form).encode())
@@ -190,13 +218,16 @@ def batch(stories):
         return [i for i in everything if not (OUT / f"video{i}.mp4").exists()]
 
     try:
-        for attempt in range(1, ATTEMPTS + 1):
+        account = 0
+        for attempt in range(1, attempts() + 1):
             if not missing() or time.monotonic() > deadline - 600:
                 break
             global RUNTIME
             RUNTIME = f"{BASE_RUNTIME}-{attempt}"
             log(f"attempt {attempt}: {len(missing())} video(s) to make")
             try:
+                login(account)
+                account = _account
                 create_runtime()
                 execute("import os; os.makedirs('/content/cartoon', exist_ok=True)")
                 for path in [*FILES, "output/stories.json"]:
@@ -213,6 +244,7 @@ def batch(stories):
                 render(env, on_done=collect, deadline=deadline)
             except Exception as e:
                 log(f"::warning::attempt {attempt} stopped: {str(e)[:300]}")
+                account += 1                                     # the next token takes over
                 time.sleep(60)
             finally:
                 delete_runtime()
@@ -227,6 +259,10 @@ def batch(stories):
         log(f"::warning::not complete: video {', '.join(map(str, missing()))}")
     if not any(OUT.glob("video*.mp4")):
         raise SystemExit("No video was made")
+
+
+def attempts():
+    return max(ATTEMPTS, len(refresh_tokens()))          # every token gets a turn
 
 
 def create_runtime():
@@ -279,11 +315,16 @@ def download(remote, local):
 def main():
     global RUNTIME
     if "--cleanup" in sys.argv:
-        for RUNTIME in [BASE_RUNTIME, *(f"{BASE_RUNTIME}-{a}" for a in range(1, ATTEMPTS + 1))]:
-            delete_runtime()
+        for n in range(max(len(refresh_tokens()), 1)):           # a runtime belongs to one account
+            use_account(n)
+            for RUNTIME in [BASE_RUNTIME, *(f"{BASE_RUNTIME}-{a}" for a in range(1, attempts() + 1))]:
+                try:
+                    delete_runtime()
+                except Exception as e:
+                    log(str(e)[:200])
         return
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))     # a cancelled run still releases the GPU
-    token()                                                    # a bad login stops here
+    login()                                                    # no working token stops here
     if (OUT / "stories.json").exists():
         return batch(json.loads((OUT / "stories.json").read_text(encoding="utf-8")))
     saved, complete = [], False
