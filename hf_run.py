@@ -36,7 +36,8 @@ def deploy(api, repo):
 
 
 def main():
-    token = os.environ.get("HF_TOKEN", "").strip()
+    lines = os.environ.get("HF_TOKEN", "").split()
+    token = lines[0] if lines else ""           # one account only: the first line
     if not token:
         raise SystemExit("Add the HF_TOKEN repository secret first")
     api = HfApi(token=token)
