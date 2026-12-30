@@ -91,8 +91,19 @@ def cloudflare_account(token):
         return ""
 
 
+def cloudflare_fits(account, token):
+    """True when this token may use Workers AI of this account."""
+    req = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/models/search?per_page=1",
+                                 headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=30):
+            return True
+    except Exception:
+        return False
+
+
 def cloudflare_keys(env):
-    """FreeLLMAPI wants "account_id:token". One token per line; without CLOUDFLARE_ACCOUNT_ID it is looked up."""
+    """FreeLLMAPI wants "account_id:token". One token per line; account ids may be in any order."""
     def lines(name):
         return [v.strip() for v in (env.get(name) or "").splitlines() if v.strip()]
     ids = lines("CLOUDFLARE_ACCOUNT_ID")
@@ -100,10 +111,12 @@ def cloudflare_keys(env):
     out = []
     for i, token in enumerate(tokens):
         if ":" not in token:
-            account = ids[i] if i < len(ids) else ids[0] if len(ids) == 1 and len(tokens) == 1 else ""
-            account = account or cloudflare_account(token)
+            if len(ids) == 1 and len(tokens) == 1:
+                account = ids[0]
+            else:                                   # try every id: the lines need not be in the same order
+                account = next((a for a in ids if cloudflare_fits(a, token)), "") or cloudflare_account(token)
             if not account:
-                print(f"⚠️  cloudflare token {i + 1}: account id not found, add the secret CLOUDFLARE_ACCOUNT_ID")
+                print(f"⚠️  cloudflare token {i + 1}: no account id fits it (check CLOUDFLARE_ACCOUNT_ID and the Workers AI permission)")
                 continue
             token = f"{account}:{token}"
         out.append(("cloudflare", token))
