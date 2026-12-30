@@ -29,3 +29,5 @@ Actions → Video Production → Run workflow → mode: `colab`। `videos` ঘ�
 
 ## ভিডিও model
 Default: LTX-Video 2B 0.9.6 distilled (T2V), ৮ step (colab, lightning, modal mode)। আগের Wan 2.1-এ ফিরতে repository variable `VIDEO_MODEL=wan` দিন।
+
+LTX রাখা হয় `model-cache-v2` Release-এ (Wan: `model-cache-v1`)। একবার **Save Model** workflow চালান।

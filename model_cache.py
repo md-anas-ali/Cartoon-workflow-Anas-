@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep the Wan model in this repo's GitHub Release (split below 2 GB, sha256 checked).
+"""Keep the video model (LTX; VIDEO_MODEL=wan: Wan) in this repo's GitHub Release (split below 2 GB, sha256 checked).
 
   python model_cache.py push          on GitHub Actions: Hugging Face -> Release, one file at a time
   python model_cache.py restore DIR   on Colab: Release -> DIR (public repo, no token)
@@ -7,9 +7,14 @@
 import hashlib, io, json, math, os, pathlib, sys, time, urllib.request
 import release_sync as rs
 
-MODEL_ID = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers"
-TAG = "model-cache-v1"
-FOLDERS = ("scheduler/", "text_encoder/", "tokenizer/", "transformer/", "vae/")
+LTX_WEIGHTS = "ltxv-2b-0.9.6-distilled-04-25.safetensors"
+WAN = (os.environ.get("VIDEO_MODEL") or "ltx").strip().lower() == "wan"
+TAG = "model-cache-v1" if WAN else "model-cache-v2"
+# (Hugging Face repo, files or folders/ to keep)
+SOURCES = [("Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
+            ("model_index.json", "scheduler/", "text_encoder/", "tokenizer/", "transformer/", "vae/"))] if WAN else [
+    ("Lightricks/LTX-Video", ("model_index.json", "scheduler/", "text_encoder/", "tokenizer/", LTX_WEIGHTS)),
+    ("Lightricks/LTX-Video-0.9.5", ("transformer/config.json", "vae/config.json"))]     # configs for LTX_WEIGHTS
 
 
 def retry(job, tries=4):
@@ -31,10 +36,16 @@ def fetch(url, path, mode="wb"):
 
 
 def model_files():
-    url = f"https://huggingface.co/api/models/{MODEL_ID}/tree/main?recursive=true"
-    tree = retry(lambda: json.load(urllib.request.urlopen(url, timeout=60)))
-    return {x["path"]: x["size"] for x in tree
-            if x["type"] == "file" and (x["path"] == "model_index.json" or x["path"].startswith(FOLDERS))}
+    """{file: (repo, size)}"""
+    files = {}
+    for repo, keep in SOURCES:
+        url = f"https://huggingface.co/api/models/{repo}/tree/main?recursive=true"
+        tree = retry(lambda: json.load(urllib.request.urlopen(url, timeout=60)))
+        for x in tree:
+            p = x["path"]
+            if x["type"] == "file" and any(p.startswith(k) if k.endswith("/") else p == k for k in keep):
+                files[p] = (repo, x["size"])
+    return files
 
 
 def push():
@@ -44,12 +55,12 @@ def push():
     manifest = rs.load_manifest(gh, rel, assets)
     files = model_files()
     tmp = pathlib.Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "model.bin"
-    for key, size in files.items():
+    for key, (repo, size) in files.items():
         have = manifest["files"].get(key)
         if have and have["size"] == size and all(n in assets for n in have["parts"]):
             continue
         rs.log(f"{key} ({size / 1e6:.0f} MB)")
-        retry(lambda: fetch(f"https://huggingface.co/{MODEL_ID}/resolve/main/{key}", tmp))
+        retry(lambda: fetch(f"https://huggingface.co/{repo}/resolve/main/{key}", tmp))
         if tmp.stat().st_size != size:
             raise SystemExit(f"incomplete download: {key}")
         total = max(1, math.ceil(size / rs.CHUNK))
@@ -75,6 +86,8 @@ def restore(dest):
     for key in manifest["complete"]:
         info, out = manifest["files"][key], dest / key
         out.parent.mkdir(parents=True, exist_ok=True)
+        if out.exists() and out.stat().st_size == info["size"]:     # kept from an earlier run
+            continue
         part = out.with_name(out.name + ".part")
         rs.log(f"restoring {key}")
         def get():

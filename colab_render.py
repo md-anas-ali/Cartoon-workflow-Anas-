@@ -26,19 +26,23 @@ assert torch.cuda.is_available(), "no GPU on this runtime"
 LTX = (os.environ.get("VIDEO_MODEL") or "ltx").strip().lower() != "wan"      # VIDEO_MODEL=wan: the old model
 if LTX:                                      # LTX-Video 2B 0.9.6 distilled, text to video
     MODEL_ID = "Lightricks/LTX-Video"        # text model and tokenizer
-    LTX_FILE = "https://huggingface.co/Lightricks/LTX-Video/blob/main/ltxv-2b-0.9.6-distilled-04-25.safetensors"
+    from model_cache import LTX_WEIGHTS
+    LTX_FILE, CONFIG = f"https://huggingface.co/{MODEL_ID}/blob/main/{LTX_WEIGHTS}", {}
     LTX_TIMESTEPS = [1000, 993.7, 987.5, 981.2, 975, 909.4, 725, 421.9]        # the 8 steps it was distilled for
     TextPipeline, MAX_TOKENS, FPS = LTXPipeline, 256, 24
 else:
     MODEL_ID = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers"
     TextPipeline, MAX_TOKENS, FPS = WanPipeline, 512, 16
-    try:                                    # the saved copy in the GitHub Release first
-        from model_cache import restore
-        wan = os.environ.get("WAN_DIR") or "/content/wan"
-        restore(wan)
-        MODEL_ID = wan
-    except Exception as e:
-        print(f"release copy not used ({e}), downloading from Hugging Face", flush=True)
+try:                                        # the saved copy in the GitHub Release first
+    from model_cache import restore
+    saved = os.environ.get("WAN_DIR") or "/content/wan"
+    saved += "" if not LTX else "-ltx"
+    restore(saved)
+    MODEL_ID = saved
+    if LTX:
+        LTX_FILE, CONFIG = os.path.join(saved, LTX_WEIGHTS), {"config": saved}
+except Exception as e:
+    print(f"release copy not used ({e}), downloading from Hugging Face", flush=True)
 NEGATIVE = "blurry, low quality, distorted, deformed hands, extra limbs, text, subtitles, watermark, static image"
 SEED = int(os.environ.get("SEED") or 42)
 FAST = os.environ.get("FAST") != "0"       # speed LoRA (CausVid): few steps, no guidance
@@ -85,8 +89,10 @@ gc.collect(); torch.cuda.empty_cache()
 
 print("loading the video model", flush=True)
 if LTX:
-    transformer = LTXVideoTransformer3DModel.from_single_file(LTX_FILE, torch_dtype=torch.bfloat16)
-    vae = AutoencoderKLLTXVideo.from_single_file(LTX_FILE, torch_dtype=torch.bfloat16)
+    transformer = LTXVideoTransformer3DModel.from_single_file(
+        LTX_FILE, torch_dtype=torch.bfloat16, **(dict(CONFIG, subfolder="transformer") if CONFIG else {}))
+    vae = AutoencoderKLLTXVideo.from_single_file(
+        LTX_FILE, torch_dtype=torch.bfloat16, **(dict(CONFIG, subfolder="vae") if CONFIG else {}))
     pipe = LTXConditionPipeline(scheduler=FlowMatchEulerDiscreteScheduler(stochastic_sampling=True), vae=vae,
                                 transformer=transformer, text_encoder=None, tokenizer=None)
     FAST, STEPS = False, len(LTX_TIMESTEPS)

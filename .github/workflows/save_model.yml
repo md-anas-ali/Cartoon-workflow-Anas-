@@ -18,4 +18,5 @@ jobs:
       - name: Copy the model into the Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VIDEO_MODEL: ${{ vars.VIDEO_MODEL }}
         run: python model_cache.py push
