@@ -6,7 +6,7 @@ on:
       mode:
         description: "colab = video on Colab GPU, hf = Hugging Face GPU, lightning = Lightning AI GPU, modal = Modal GPU, api = video with API keys, story = story only"
         type: choice
-        options: [colab, hf, lightning, modal, api, story]
+        options: [colab, hf, lightning, modal, api, story, emulator]
         default: colab
       videos:
         description: "colab mode: how many videos (each with its own story) in one run"
@@ -53,10 +53,16 @@ jobs:
           VIDEO_STYLE: ${{ inputs.style != 'variable' && inputs.style || vars.VIDEO_STYLE }}
           CLIPS: ${{ vars.CLIPS }}
           VOICE: ${{ vars.VOICE }}
-          VIDEOS: ${{ inputs.mode == 'colab' && inputs.videos || '1' }}
+          VIDEOS: ${{ (inputs.mode == 'colab' || inputs.mode == 'emulator') && inputs.videos || '1' }}
           STORY_ONLY: ${{ inputs.mode != 'api' && '1' || '' }}
           LANGUAGE: ${{ vars.LANGUAGE }}
         run: python production.py
+      - name: Send 10 prompts to Android Emulator repo
+        if: inputs.mode == 'emulator'
+        env:
+          EMU_REPO: ${{ vars.EMU_REPO || secrets.EMU_REPO }}
+          EMU_REPO_TOKEN: ${{ secrets.EMU_REPO_TOKEN }}
+        run: python dispatch_emulator.py
       - name: Make the video on Colab GPU
         if: inputs.mode == 'colab'
         env:

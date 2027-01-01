@@ -1,0 +1,43 @@
+name: Receive Uploaded Video & Download
+
+on:
+  repository_dispatch:
+    types: [video-uploaded]
+
+permissions:
+  contents: read
+
+jobs:
+  receive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Show progress message
+        env:
+          MSG: ${{ github.event.client_payload.message }}
+          STATUS: ${{ github.event.client_payload.status }}
+          NAME: ${{ github.event.client_payload.name }}
+        run: |
+          echo "=== Emulator Update ==="
+          echo "$MSG (status: $STATUS)"
+      - name: Install yt-dlp
+        if: github.event.client_payload.status == 'COMPLETED'
+        run: pip install -U yt-dlp
+      - name: Download video and metadata from YouTube
+        if: github.event.client_payload.status == 'COMPLETED'
+        env:
+          VIDEO_NAME: ${{ github.event.client_payload.name }}
+          VIDEO_TAG: ${{ github.event.client_payload.video_tag }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: python download_from_youtube.py
+      - uses: actions/upload-artifact@v4
+        if: github.event.client_payload.status == 'COMPLETED'
+        with:
+          name: ${{ github.event.client_payload.name }}
+          path: output/downloads/
