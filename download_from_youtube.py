@@ -1,5 +1,5 @@
-"""Fetch video metadata (and MP4 via yt-dlp if YT_COOKIES is provided) for uploaded Private Shorts."""
-import json, os, pathlib, subprocess, tempfile, urllib.parse, urllib.request
+"""Fetch video metadata via YouTube Data API v3 and download Unlisted MP4 via yt-dlp (no YT_COOKIES needed)."""
+import json, os, pathlib, subprocess, urllib.parse, urllib.request
 
 OUT = pathlib.Path("output/downloads")
 OUT.mkdir(parents=True, exist_ok=True)
@@ -40,47 +40,31 @@ def find_video(token, name, tag):
 
 
 def download_mp4(vid, out_path):
-    cookies = os.getenv("YT_COOKIES", "").strip()
-    if not cookies:
-        print(f"Skipping MP4 download for {vid} (add YT_COOKIES secret to enable yt-dlp download)", flush=True)
-        return False
-    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as tf:
-        tf.write(cookies)
-        cpath = tf.name
-    try:
-        cmd = [
-            "yt-dlp",
-            "--cookies", cpath,
-            "-f", "mp4/best",
-            "-o", str(out_path),
-            f"https://www.youtube.com/watch?v={vid}",
-        ]
-        subprocess.run(cmd, check=True)
-        return True
-    finally:
-        try:
-            os.unlink(cpath)
-        except OSError:
-            pass
+    cmd = [
+        "yt-dlp",
+        "-f", "mp4/best",
+        "-o", str(out_path),
+        f"https://www.youtube.com/watch?v={vid}",
+    ]
+    subprocess.run(cmd, check=True)
+    return True
 
 
 def main():
     name = os.getenv("VIDEO_NAME", "video-1").strip()
     tag = os.getenv("VIDEO_TAG", "").strip()
     if not all(os.getenv(k) for k in ("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN")):
-        print("YouTube API secrets not configured; metadata download skipped.", flush=True)
-        return
+        raise SystemExit("YT_CLIENT_ID, YT_CLIENT_SECRET, and YT_REFRESH_TOKEN secrets are required")
     token = get_access_token()
     vid, info = find_video(token, name, tag)
     if not vid:
-        print(f"Video not found yet for name={name} tag={tag}", flush=True)
-        return
+        raise SystemExit(f"Video not found yet for name={name} tag={tag}")
     meta_path = OUT / f"{name}.json"
     meta_path.write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"Saved metadata: {meta_path} (id={vid})", flush=True)
     mp4_path = OUT / f"{name}.mp4"
-    if download_mp4(vid, mp4_path):
-        print(f"Downloaded video: {mp4_path}", flush=True)
+    download_mp4(vid, mp4_path)
+    print(f"Downloaded video: {mp4_path}", flush=True)
 
 
 if __name__ == "__main__":
