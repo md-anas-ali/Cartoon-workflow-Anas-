@@ -9,7 +9,7 @@ permissions:
 jobs:
   video:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,7 +29,6 @@ jobs:
           pip install openai edge-tts==7.4.3
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
       - name: Generate stories / prompts
-        id: stories
         env:
           AGNES_API_KEYS: ${{ secrets.AGNES_API_KEYS }}
           AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
@@ -43,143 +42,18 @@ jobs:
           STORY_ONLY: "1"
           LANGUAGE: ${{ vars.LANGUAGE }}
         run: python production.py
-
-      # 1. Primary: Android Emulator (dispatches prompts to Repo 2)
       - name: Send prompts to Android Emulator repo
-        id: emu
-        continue-on-error: true
         env:
           EMU_REPO: ${{ vars.EMU_REPO || secrets.EMU_REPO }}
           EMU_REPO_TOKEN: ${{ secrets.EMU_REPO_TOKEN }}
         run: python dispatch_emulator.py
-
-      # 2. Backup 1: Colab GPU
-      - name: Make the video on Colab GPU
-        id: colab
-        if: steps.emu.outcome == 'failure'
-        continue-on-error: true
-        env:
-          COLAB_CLIENT_ID: ${{ secrets.COLAB_CLIENT_ID }}
-          COLAB_CLIENT_SECRET: ${{ secrets.COLAB_CLIENT_SECRET }}
-          COLAB_REFRESH_TOKEN: ${{ secrets.COLAB_REFRESH_TOKEN }}
-          COLAB_ACCELERATOR: ${{ vars.COLAB_ACCELERATOR }}
-          VIDEO_STYLE: ${{ vars.VIDEO_STYLE }}
-          CLIPS: ${{ vars.CLIPS }}
-          VOICE: ${{ vars.VOICE }}
-          LANGUAGE: ${{ vars.LANGUAGE }}
-          SEED: ${{ vars.SEED }}
-          STEPS: ${{ vars.STEPS }}
-          FAST: ${{ vars.FAST }}
-          VIDEO_MODEL: ${{ vars.VIDEO_MODEL }}
-        run: python colab_run.py
-
-      # 3. Backup 2: Hugging Face GPU
-      - name: Make the video on Hugging Face GPU
-        id: hf
-        if: steps.emu.outcome == 'failure' && steps.colab.outcome == 'failure'
-        continue-on-error: true
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_SPACE: ${{ vars.HF_SPACE }}
-          VIDEO_STYLE: ${{ vars.VIDEO_STYLE }}
-          CLIPS: ${{ vars.CLIPS }}
-          VOICE: ${{ vars.VOICE }}
-          LANGUAGE: ${{ vars.LANGUAGE || 'bn' }}
-          SEED: ${{ vars.SEED }}
-          STEPS: ${{ vars.STEPS }}
-        run: |
-          pip install -U gradio_client huggingface_hub
-          python hf_run.py
-
-      # 4. Backup 3: Lightning AI GPU
-      - name: Make the video on Lightning AI GPU
-        id: lightning
-        if: steps.emu.outcome == 'failure' && steps.colab.outcome == 'failure' && steps.hf.outcome == 'failure'
-        continue-on-error: true
-        env:
-          LIGHTNING_USER_ID: ${{ secrets.LIGHTNING_USER_ID }}
-          LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
-          LIGHTNING_TEAMSPACE: ${{ vars.LIGHTNING_TEAMSPACE }}
-          LIGHTNING_STUDIO: ${{ vars.LIGHTNING_STUDIO }}
-          LIGHTNING_MACHINE: ${{ vars.LIGHTNING_MACHINE }}
-          VIDEO_STYLE: ${{ vars.VIDEO_STYLE }}
-          CLIPS: ${{ vars.CLIPS }}
-          VOICE: ${{ vars.VOICE }}
-          LANGUAGE: ${{ vars.LANGUAGE }}
-          SEED: ${{ vars.SEED }}
-          STEPS: ${{ vars.STEPS }}
-          FAST: ${{ vars.FAST }}
-          VIDEO_MODEL: ${{ vars.VIDEO_MODEL }}
-        run: |
-          pip install lightning-sdk==2026.12.23
-          python accounts.py LIGHTNING_USER_ID LIGHTNING_API_KEY LIGHTNING_TEAMSPACE LIGHTNING_STUDIO -- python lightning_run.py
-
-      # 5. Backup 4: Modal GPU
-      - name: Make the video on Modal GPU
-        id: modal
-        if: steps.emu.outcome == 'failure' && steps.colab.outcome == 'failure' && steps.hf.outcome == 'failure' && steps.lightning.outcome == 'failure'
-        continue-on-error: true
-        env:
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          MODAL_GPU: ${{ vars.MODAL_GPU }}
-          VIDEO_STYLE: ${{ vars.VIDEO_STYLE }}
-          CLIPS: ${{ vars.CLIPS }}
-          VOICE: ${{ vars.VOICE }}
-          LANGUAGE: ${{ vars.LANGUAGE }}
-          SEED: ${{ vars.SEED }}
-          STEPS: ${{ vars.STEPS }}
-          FAST: ${{ vars.FAST }}
-          VIDEO_MODEL: ${{ vars.VIDEO_MODEL }}
-        run: |
-          pip install modal==1.7.1
-          python accounts.py MODAL_TOKEN_ID MODAL_TOKEN_SECRET -- modal run modal_run.py
-
-      # 6. Backup 5: Video API keys (Agnes / Novai / Zhipu)
-      - name: Make the video with API keys
-        id: api_backup
-        if: steps.emu.outcome == 'failure' && steps.colab.outcome == 'failure' && steps.hf.outcome == 'failure' && steps.lightning.outcome == 'failure' && steps.modal.outcome == 'failure'
-        env:
-          AGNES_API_KEYS: ${{ secrets.AGNES_API_KEYS }}
-          AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
-          NOVAI_API_KEYS: ${{ secrets.NOVAI_API_KEYS }}
-          NOVAI_API_KEY: ${{ secrets.NOVAI_API_KEY }}
-          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
-          VIDEO_STYLE: ${{ vars.VIDEO_STYLE }}
-          CLIPS: ${{ vars.CLIPS }}
-          VOICE: ${{ vars.VOICE }}
-          VIDEOS: "1"
-          STORY_ONLY: ""
-          LANGUAGE: ${{ vars.LANGUAGE }}
-        run: python production.py
-
-      - name: Release the Lightning AI GPU
-        if: cancelled()
-        env:
-          LIGHTNING_USER_ID: ${{ secrets.LIGHTNING_USER_ID }}
-          LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
-          LIGHTNING_TEAMSPACE: ${{ vars.LIGHTNING_TEAMSPACE }}
-          LIGHTNING_STUDIO: ${{ vars.LIGHTNING_STUDIO }}
-        run: python accounts.py --all LIGHTNING_USER_ID LIGHTNING_API_KEY LIGHTNING_TEAMSPACE LIGHTNING_STUDIO -- python lightning_run.py --cleanup
-
-      - name: Release the Colab GPU
-        if: cancelled()
-        env:
-          COLAB_CLIENT_ID: ${{ secrets.COLAB_CLIENT_ID }}
-          COLAB_CLIENT_SECRET: ${{ secrets.COLAB_CLIENT_SECRET }}
-          COLAB_REFRESH_TOKEN: ${{ secrets.COLAB_REFRESH_TOKEN }}
-        run: python colab_run.py --cleanup
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: video-${{ github.run_number }}
+          name: stories-${{ github.run_number }}
           path: |
-            output/final.mp4
-            output/video*.mp4
             output/story.json
             output/stories.json
-
       - name: Save story history
         run: |
           git config user.name "github-actions[bot]"
