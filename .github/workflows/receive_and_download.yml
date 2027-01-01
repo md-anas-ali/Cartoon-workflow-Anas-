@@ -34,7 +34,6 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: python download_from_youtube.py
       - uses: actions/upload-artifact@v4
         if: github.event.client_payload.status == 'COMPLETED'
